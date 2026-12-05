@@ -15,13 +15,14 @@ const KEEP = { c: 0, r: 4 };      // Burgturm (2x2 Bausteine)
 const BELL = { c: 1, r: 7 };      // Glocke zum Starten der Welle
 const FONT = '"Trebuchet MS", "Comic Sans MS", "Segoe UI", sans-serif';
 
-const ITEMS = ['wall', 'catapult', 'crossbow', 'moat', 'bridge', 'trap', 'wobble'];
+const ITEMS = ['wall', 'catapult', 'crossbow', 'moat', 'bridge', 'trap', 'wobble', 'ropestar'];
 const ITEM_NAME = { wall: 'Mauer', catapult: 'Katapult', crossbow: 'Armbrust', moat: 'Wassergraben',
-  bridge: 'Zugbrücke', trap: 'Falle', wobble: 'Wackelschwert' };
-const ITEM_HP = { wall: 10, catapult: 6, crossbow: 6, moat: 1, bridge: 10, trap: 3, wobble: 8 };
+  bridge: 'Zugbrücke', trap: 'Falle', wobble: 'Wackelschwert', ropestar: 'Seilstern' };
+const ITEM_HP = { wall: 10, catapult: 6, crossbow: 6, moat: 1, bridge: 10, trap: 3, wobble: 8, ropestar: 8 };
 // Was darf wohin? Fallen nur draußen auf die Wiese, Wackelschwerter überall, der Rest in den Burghof.
-const FIELD_ITEMS = new Set(['trap', 'wobble']);
-const CASTLE_ITEMS = new Set(['wall', 'catapult', 'crossbow', 'moat', 'bridge', 'wobble']);
+const FIELD_ITEMS = new Set(['trap', 'wobble', 'ropestar']);
+const CASTLE_ITEMS = new Set(['wall', 'catapult', 'crossbow', 'moat', 'bridge', 'wobble', 'ropestar']);
+const STAR_RANGE = 380;   // so weit fliegt der Seilstern
 const MAX_ALLIES = 8;
 
 const SWORD_NAME = ['', 'Holzschwert', 'Eisenschwert', 'Goldschwert', 'Laserschwert'];
@@ -108,6 +109,8 @@ function noise(d, v, freq = 1200) {
 }
 const SFX = {
   swing() { noise(0.12, 0.25, 3000); },
+  launch() { tone(260, 0.25, 'sawtooth', 0.06, 1100); noise(0.15, 0.15, 2500); },
+  magnet() { tone(1800, 0.18, 'sine', 0.07, 500); tone(900, 0.12, 'triangle', 0.04, 1600, 0.05); },
   laser() { tone(140, 0.3, 'sawtooth', 0.06, 520); tone(280, 0.3, 'square', 0.03, 900); },
   hit() { tone(330, 0.1, 'square', 0.08, 160); },
   clang() { tone(1200, 0.12, 'triangle', 0.07, 900); },
@@ -200,7 +203,7 @@ function newGame(n, infinite = false) {
   for (let i = 0; i < n; i++) players.push(makePlayer(i, n));
   game = {
     state: 'build', waveIdx: 0, coins: 0,
-    inv: { wall: 20, catapult: 1, crossbow: 1, moat: 6, bridge: 1, trap: 2, wobble: 1 },
+    inv: { wall: 20, catapult: 1, crossbow: 1, moat: 6, bridge: 1, trap: 2, wobble: 1, ropestar: 1 },
     allies: [],
     grid, keep, structs: [keep], players,
     enemies: [], shots: [], bags: [], swords: [], parts: [], floaters: [],
@@ -460,14 +463,20 @@ function makeAlly(e) {
     x = rand(170, CASTLE_COLS * T - 40); y = rand(50, WORLD_H - 40);
     if (!inWater(x, y)) break;
   }
+  const boss = e.type === 'boss';
   const a = {
-    ally: true, type: e.type, x, y, homeX: x, homeY: y, r: e.r,
-    sword: e.sword || 1, crossbow: e.type === 'archer', horse: !!e.horse,
-    hp: 8, max: 8, dir: 1, walk: 0, moving: false, swing: 0, atkCd: 0.5, hurt: 0,
+    ally: true, type: e.type, x, y, homeX: x, homeY: y, r: e.r, scale: e.scale || 1,
+    sword: e.sword || 1, crossbow: e.type === 'archer' && !e.disarmed, horse: !!e.horse,
+    hp: boss ? 25 : 8, max: boss ? 25 : 8, dir: 1, walk: 0, moving: false, swing: 0, atkCd: 0.5, hurt: 0,
   };
   game.allies.push(a);
-  burst(x, y - 30, '#ffe14d', 14, 150, 'star', 6);
-  floater(x, y - 80, 'Huch! Ich helfe jetzt euch!', '#b8ffb0', false, 20);
+  burst(x, y - 30, '#ffe14d', boss ? 30 : 14, 150, 'star', 6);
+  if (boss) {
+    showBanner('Der Schwarze Ritter hilft euch!', 'Er ist in die Falle geplumpst!', 3);
+    SFX.win();
+  } else {
+    floater(x, y - 80, 'Huch! Ich helfe jetzt euch!', '#b8ffb0', false, 20);
+  }
   SFX.buy();
 }
 function hurtAlly(a, d) {
@@ -521,6 +530,81 @@ function updateAllies(dt) {
   game.allies = game.allies.filter((a) => !a.gone);
 }
 
+// ---------- Seilstern ----------
+function starPos(s) {
+  const ext = s.shot ? s.shot.ext : 0;
+  return { x: s.c * T + 56 + ext, y: s.r * T + 44 };
+}
+function fireStar(s, p) {
+  if (p.x > s.c * T + 40) {     // der Knopf ist hinten (auf der Burgseite)
+    if (p.msgCd <= 0) { floater(p.x, p.y - 85, 'Der Knopf ist hinten!'); p.msgCd = 0.8; }
+    return;
+  }
+  if (s.shot || s.cd > 0) {
+    if (p.msgCd <= 0) { floater(p.x, p.y - 85, 'Der Stern kommt gleich zurück!'); p.msgCd = 0.8; }
+    return;
+  }
+  s.shot = { phase: 'out', ext: 0, loot: [] };
+  s.press = 0.3;
+  SFX.launch();
+}
+function updateRopestars(dt) {
+  for (const s of game.structs) {
+    if (s.type !== 'ropestar') continue;
+    s.press = Math.max(0, (s.press || 0) - dt);
+    s.cd -= dt;
+    const sh = s.shot;
+    if (!sh) continue;
+    if (sh.phase === 'out') {
+      sh.ext += 760 * dt;
+      starGrab(s);
+      if (sh.ext >= STAR_RANGE || starPos(s).x > W - 20) sh.phase = 'back';
+    } else {
+      sh.ext -= 480 * dt;
+      starGrab(s);
+      if (sh.ext <= 0) { s.shot = null; s.cd = 0.8; starDeliver(s, sh.loot); }
+    }
+  }
+}
+// Der Stern ist magnetisch: Er zieht den Angreifern Schwerter und Armbrüste weg
+function starGrab(s) {
+  const sp = starPos(s), sh = s.shot;
+  for (const e of game.enemies) {
+    if (e.flee || e.fall > 0 || e.disarmed) continue;
+    if (Math.abs(e.x - sp.x) > 26 + e.r || Math.abs(e.y - sp.y) > 30 + e.r * 0.5) continue;
+    e.disarmed = true;
+    sh.loot.push(e.type === 'archer' ? 'bow' : e.sword || 1);
+    e.sword = 0;
+    burst(e.x, e.y - 40 * e.scale, '#bfe6ff', 12, 160, 'star', 5);
+    SFX.magnet();
+    if (e.type === 'boss') {
+      e.dmg = 1;                          // ohne Schwert haut er nur noch ganz schwach
+      floater(e.x, e.y - 110, 'Hey! Mein Holzschwert!', '#fff', false, 22);
+      damageEnemy(e, 5);
+    } else {
+      floater(e.x, e.y - 75, e.type === 'archer' ? 'Meine Armbrust!' : ['Schwupp!', 'Hey, mein Schwert!', 'Ohne Schwert geh ich heim!'][Math.floor(rand(0, 3))], '#fff', false, 18);
+      defeat(e);
+    }
+  }
+  // liegende Schwerter zieht er auch an
+  for (const sw of game.swords) {
+    if (!sw.taken && Math.hypot(sw.x - sp.x, sw.y - sp.y) < 40) { sw.taken = true; sh.loot.push(sw.level); }
+  }
+}
+// Zurück am Gerät fallen die eingesammelten Schwerter vor den Seilstern
+function starDeliver(s, loot) {
+  loot.forEach((l, i) => {
+    const x = clamp(s.c * T + 90 + (i % 3) * 22, 20, W - 20), y = clamp(s.r * T + 30 + Math.floor(i / 3) * 18 + rand(-4, 4), 20, WORLD_H - 10);
+    if (l === 'bow') {
+      game.coins += 2;
+      floater(x, y - 40, 'Armbrust: +2 Taler', '#ffd23f', false, 16);
+    } else {
+      game.swords.push({ x, y, level: l, t: 0 });
+    }
+  });
+  if (loot.length) { SFX.coin(); burst(s.c * T + 56, s.r * T + 40, '#ffe14d', 10, 120, 'star', 5); }
+}
+
 // ---------- Update ----------
 function update(dt) {
   game.t += dt;
@@ -562,6 +646,7 @@ function update(dt) {
     }
   }
   updateAllies(dt);
+  updateRopestars(dt);
   updateBags(dt);
   updateEnemies(dt);
   updateShots(dt);
@@ -654,7 +739,10 @@ function updatePlayer(p, dt) {
   if (wasPressed(k.action)) {
     const bc = { x: BELL.c * T + 32, y: BELL.r * T + 40 };
     const bridge = game.structs.find((s) => s.type === 'bridge' && dist(structCenter(s), p) < 52);
-    if (bridge) {
+    const rstar = game.structs.find((s) => s.type === 'ropestar' && dist(structCenter(s), p) < 52);
+    if (rstar && (!bridge || dist(structCenter(rstar), p) < dist(structCenter(bridge), p))) {
+      fireStar(rstar, p);
+    } else if (bridge) {
       bridge.target = bridge.target ? 0 : 1;
       floater(p.x, p.y - 85, bridge.target ? 'Brücke hoch!' : 'Brücke runter!', '#fff', false, 20);
     } else if (game.state === 'build') {
@@ -826,19 +914,12 @@ function updateEnemies(dt) {
     // Falle?
     const tr = structAt(e.x, e.y);
     if (tr && tr.type === 'trap' && tr.hp >= tr.max && e.x < W - 10) {
-      if (e.type === 'boss') {
-        removeStruct(tr);
-        burst(e.x, e.y, '#8b6b3d', 14, 160, 'dot', 6);
-        floater(e.x, e.y - 110, 'Zu dick für die Falle!', '#fff', false, 22);
-        SFX.crash();
-      } else {
-        tr.hp = 0;
-        e.fall = 0.6;
-        e.moving = false;
-        floater(e.x, e.y - 70, 'Plumps!', '#fff', false, 22);
-        burst(e.x, e.y, '#8b6b3d', 10, 120);
-        tone(700, 0.5, 'sine', 0.1, 120);
-      }
+      tr.hp = 0;
+      e.fall = 0.6;
+      e.moving = false;
+      floater(e.x, e.y - 70 * e.scale, e.type === 'boss' ? 'PLUMPS!!!' : 'Plumps!', '#fff', false, e.type === 'boss' ? 30 : 22);
+      burst(e.x, e.y, '#8b6b3d', e.type === 'boss' ? 20 : 10, 120);
+      tone(e.type === 'boss' ? 400 : 700, 0.5, 'sine', 0.1, 80);
     }
   }
   // nicht übereinander stehen
@@ -969,13 +1050,15 @@ const SHOP = [
     apply: () => { game.inv.trap += 2; return '+2 Fallen'; } },
   { id: 'wobble', name: 'Wackelschwert', price: () => 12,
     apply: () => { game.inv.wobble++; return '+1 Wackelschwert'; } },
+  { id: 'ropestar', name: 'Seilstern', price: () => 15,
+    apply: () => { game.inv.ropestar++; return '+1 Seilstern'; } },
   { id: 'heal', name: 'Burg heilen', price: () => (game.keep.hp < game.keep.max ? 8 : null),
     apply: () => { game.keep.hp = Math.min(game.keep.max, game.keep.hp + 10); return '+10 Herzen'; } },
   { id: 'go', name: 'Weiter!' },
 ];
-const CARD = { w: 260, h: 152, gap: 14, x0: (W - (4 * 260 + 3 * 14)) / 2, y0: 172 };
+const CARD = { w: 236, h: 152, gap: 12, x0: (W - (5 * 236 + 4 * 12)) / 2, y0: 172, cols: 5 };
 function cardPos(i) {
-  return { x: CARD.x0 + (i % 4) * (CARD.w + CARD.gap), y: CARD.y0 + Math.floor(i / 4) * (CARD.h + CARD.gap) };
+  return { x: CARD.x0 + (i % CARD.cols) * (CARD.w + CARD.gap), y: CARD.y0 + Math.floor(i / CARD.cols) * (CARD.h + CARD.gap) };
 }
 
 function updateMarket() {
@@ -984,10 +1067,10 @@ function updateMarket() {
     const k = p.keys;
     let cur = m.cur[p.id];
     const old = cur;
-    if (wasPressed(k.left) && cur % 4 > 0) cur--;
-    if (wasPressed(k.right) && cur % 4 < 3) cur++;
-    if (wasPressed(k.up) && cur >= 4) cur -= 4;
-    if (wasPressed(k.down) && cur + 4 < SHOP.length) cur += 4;
+    if (wasPressed(k.left) && cur % CARD.cols > 0) cur--;
+    if (wasPressed(k.right) && cur % CARD.cols < CARD.cols - 1 && cur + 1 < SHOP.length) cur++;
+    if (wasPressed(k.up) && cur >= CARD.cols) cur -= CARD.cols;
+    if (wasPressed(k.down) && cur + CARD.cols < SHOP.length) cur += CARD.cols;
     if (cur !== old) SFX.tick();
     m.cur[p.id] = cur;
     if (game.stateT > 0.4 && (wasPressed(k.action) || wasPressed(k.build))) buy(p, cur);
@@ -1252,7 +1335,7 @@ function drawKnight(x, y, o) {
   if (o.flee) drawWhiteFlag(o.walk);
   else if (!o.ko) {
     if (o.weapon === 'crossbow') drawHeldCrossbow();
-    else drawSword(o.sword || 1, o.swing || 0);
+    else if (o.weapon !== 'none') drawSword(o.sword || 1, o.swing || 0);
     drawShield(-11, -23, o.shield || 1, o.emblem || '#fff');
   }
   ctx.restore();
@@ -1271,12 +1354,12 @@ function drawWading(x, y, draw) {
 }
 function drawAlly(a) {
   const draw = () => drawKnight(a.x, a.y, {
-    tunic: '#5dade2', plume: '#ffffff', dir: a.dir, walk: a.walk, moving: a.moving,
+    tunic: a.type === 'boss' ? '#2c2c3a' : '#5dade2', plume: '#ffffff', dir: a.dir, scale: a.scale || 1, walk: a.walk, moving: a.moving,
     swing: a.crossbow ? 0 : a.swing, sword: a.sword, shield: 1, emblem: '#ffd23f',
     horse: a.horse, horseColor: '#5a3a22', hurt: a.hurt, weapon: a.crossbow ? 'crossbow' : 'sword',
   });
   if (inWater(a.x, a.y)) drawWading(a.x, a.y, draw); else draw();
-  const top = a.y - (a.horse ? 98 : 74);
+  const top = a.y - (a.horse ? 98 : 74) * (a.scale || 1);
   ctx.save(); ctx.translate(a.x, top); ctx.scale(0.22, 0.22); drawHeart(0, 0, '#ff4d6d'); ctx.restore();
   if (a.hp < a.max) {
     ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(a.x - 18, top - 14, 36, 6);
@@ -1338,7 +1421,7 @@ function drawEnemyBody(e) {
     swing: e.weapon === 'crossbow' ? 0 : (e.swing > 0 ? e.swing * 0.83 : 0), sword: e.sword || 1, shield: 1,
     emblem: '#2b1d12', helmet: e.type === 'boss' ? '#4a4a55' : '#9aa3ad', angry: !e.flee,
     horse: e.horse, horseColor: '#5a3a22', hurt: e.hurt, flee: e.flee, scale: e.scale,
-    weapon: e.type === 'archer' ? 'crossbow' : 'sword',
+    weapon: e.disarmed ? 'none' : e.type === 'archer' ? 'crossbow' : 'sword',
   });
 }
 function drawEnemyHp(e) {
@@ -1424,7 +1507,8 @@ function drawItemIcon(item, x, y) {
   else if (item === 'moat') drawMoat(x, y, null);
   else if (item === 'bridge') drawBridge(x, y, null);
   else if (item === 'trap') drawTrap(x, y, null);
-  else drawWobble(x, y, null);
+  else if (item === 'wobble') drawWobble(x, y, null);
+  else drawRopestar(x, y, null);
 }
 function drawMoat(x, y, s) {
   const t = game ? game.t : 0;
@@ -1497,6 +1581,69 @@ function drawTrap(x, y, s) {
   ctx.stroke();
   ctx.fillStyle = '#6cbf4c';
   for (const [lx, ly] of [[-12, -4], [10, 4], [2, -9], [-4, 8], [16, -6]]) { ell(cx + lx, cy + ly, 5, 2.5, lx * 0.1); ctx.fill(); }
+}
+function drawMagnetStar(x, y, r, rot, active) {
+  const t = game ? game.t : 0;
+  if (active) {   // magnetische Wellen
+    ctx.strokeStyle = 'rgba(120,200,255,0.7)'; ctx.lineWidth = 2;
+    for (let i = 0; i < 2; i++) {
+      const k = (t * 3 + i * 0.5) % 1;
+      ctx.globalAlpha = 1 - k;
+      circle(x, y, r + 4 + k * 18); ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(rot);
+  star(0, 0, r + 2, '#8a6d1d');
+  star(0, 0, r, '#ffd23f');
+  star(-1, -1, r * 0.55, '#fff3a0');
+  // Hufeisen-Magnet in der Mitte
+  ctx.lineWidth = 3.5; ctx.lineCap = 'butt';
+  ctx.strokeStyle = '#e0262f';
+  ctx.beginPath(); ctx.arc(0, 1, 4.5, Math.PI, 0, true); ctx.stroke();
+  ctx.strokeStyle = '#dfe6ee';
+  ctx.beginPath(); ctx.moveTo(-4.5, 1); ctx.lineTo(-4.5, -3); ctx.moveTo(4.5, 1); ctx.lineTo(4.5, -3); ctx.stroke();
+  ctx.restore();
+}
+function drawRopestar(x, y, s) {
+  const t = game ? game.t : 0;
+  const sh = s ? s.shot : null;
+  const ext = sh ? sh.ext : 0;
+  ctx.fillStyle = 'rgba(0,0,0,0.2)'; ell(x + 32, y + 60, 26, 6); ctx.fill();
+  // Sockel und Abschussrohr
+  ctx.fillStyle = s && s.hurt > 0 ? '#ddd' : '#8a5a2b'; rr(x + 6, y + 46, 50, 14, 4); ctx.fill();
+  ctx.fillStyle = '#9aa3ad'; rr(x + 18, y + 34, 32, 14, 5); ctx.fill();
+  ctx.fillStyle = '#6f7a84'; ctx.fillRect(x + 46, y + 34, 5, 14);
+  // Seilrolle
+  ctx.fillStyle = '#a0703c'; circle(x + 28, y + 41, 7); ctx.fill();
+  ctx.strokeStyle = '#6b4423'; ctx.lineWidth = 1.5; circle(x + 28, y + 41, 4); ctx.stroke();
+  // Knopf hinten
+  const press = s && s.press > 0 ? 3 : 0;
+  ctx.fillStyle = '#5b3a1a'; ctx.fillRect(x + 6, y + 30, 8, 18);
+  ctx.fillStyle = '#7a1010'; ell(x + 10, y + 31, 7, 3.5); ctx.fill();
+  ctx.fillStyle = '#e0262f'; ell(x + 10, y + 28 + press, 6, 3.5); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.6)'; ell(x + 8, y + 27 + press, 2.5, 1.2); ctx.fill();
+  // Seil und Stern
+  const sx = x + 56 + ext, sy = y + 40;
+  if (ext > 0) {
+    ctx.strokeStyle = '#c9a66b'; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.moveTo(x + 50, y + 41);
+    ctx.quadraticCurveTo((x + 50 + sx) / 2, y + 41 + Math.min(14, ext * 0.04), sx - 10, sy);
+    ctx.stroke();
+  }
+  // eingesammelte Waffen kleben am Stern
+  if (sh) {
+    sh.loot.forEach((l, i) => {
+      const a = i * 2.1 + t * 2;
+      ctx.save(); ctx.translate(sx + Math.cos(a) * 18, sy + Math.sin(a) * 14); ctx.rotate(a); ctx.scale(0.6, 0.6);
+      if (l === 'bow') { ctx.strokeStyle = '#3d2a18'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(0, 0, 9, -1.3, 1.3); ctx.stroke(); }
+      else drawSword(l, 0, 0, 0, false);
+      ctx.restore();
+    });
+  }
+  drawMagnetStar(sx, sy, 15, sh ? t * 12 : Math.sin(t * 2) * 0.15, !!sh);
 }
 function drawWobble(x, y, s) {
   const t = game ? game.t : 0;
@@ -1604,7 +1751,8 @@ function drawStruct(s) {
   else if (s.type === 'moat') drawMoat(x, y, s);
   else if (s.type === 'bridge') drawBridge(x, y, s);
   else if (s.type === 'trap') drawTrap(x, y, s);
-  else drawWobble(x, y, s);
+  else if (s.type === 'wobble') drawWobble(x, y, s);
+  else drawRopestar(x, y, s);
   ctx.restore();
 }
 function drawBag(b) {
@@ -1743,11 +1891,11 @@ function drawHUD() {
 
   // Vorrat
   ITEMS.forEach((item, i) => {
-    const x = 598 + i * 45;
-    ctx.fillStyle = 'rgba(0,0,0,0.25)'; rr(x, 6, 42, 68, 8); ctx.fill();
-    ctx.save(); ctx.beginPath(); ctx.rect(x, 6, 42, 50); ctx.clip();
-    ctx.translate(x + 2, 14); ctx.scale(0.59, 0.59); drawItemIcon(item, 0, 4); ctx.restore();
-    txt(`${game.inv[item]}`, x + 21, 63, 16, game.inv[item] > 0 ? '#fff' : '#ff9a9a');
+    const x = 588 + i * 40;
+    ctx.fillStyle = 'rgba(0,0,0,0.25)'; rr(x, 6, 37, 68, 8); ctx.fill();
+    ctx.save(); ctx.beginPath(); ctx.rect(x, 6, 37, 50); ctx.clip();
+    ctx.translate(x + 2, 16); ctx.scale(0.52, 0.52); drawItemIcon(item, 0, 4); ctx.restore();
+    txt(`${game.inv[item]}`, x + 18.5, 63, 16, game.inv[item] > 0 ? '#fff' : '#ff9a9a');
   });
 
   // Welle
@@ -1785,8 +1933,8 @@ function drawPlayerPanel(p, x) {
 
 function drawHints() {
   let s;
-  if (game.state === 'build') s = 'Bauen: E / Shift rechts  •  Bauteil wechseln: Leertaste / Enter  •  Fallen & Wackelschwert auch draußen  •  Fertig? Zur Glocke!';
-  else if (game.state === 'wave') s = 'Schwert: Leertaste / Enter (am Katapult: schießen, an der Zugbrücke: kurbeln)  •  Bauen & reparieren: E / Shift rechts';
+  if (game.state === 'build') s = 'Bauen: E / Shift rechts  •  Bauteil wechseln: Leertaste / Enter  •  Falle, Wackelschwert & Seilstern auch draußen  •  Fertig? Zur Glocke!';
+  else if (game.state === 'wave') s = 'Schwert: Leertaste / Enter (am Katapult: schießen, an Zugbrücke & Seilstern: drücken)  •  Bauen & reparieren: E / Shift rechts';
   else return;
   if (game.single) s = s.replace(/ \/ Shift rechts/g, '').replace(/ \/ Enter/g, '');
   ctx.fillStyle = 'rgba(43,29,18,0.7)';
@@ -1835,9 +1983,9 @@ function drawMarket() {
     } else if (item.per) {
       game.players.forEach((p, j) => {
         const price = item.price(p);
-        const px = x + CARD.w / 2 + (game.players.length > 1 ? (j ? 60 : -60) : 0);
+        const px = x + CARD.w / 2 + (game.players.length > 1 ? (j ? 58 : -58) : 0);
         const label = price === null ? 'hast du' : `${price} Taler`;
-        txt(`${p.id ? 'Grün' : 'Blau'}: ${label}`, px, y + 136, 16, price !== null && price > game.coins ? '#c0392b' : p.color, 'center', '#fff');
+        txt(`${p.id ? 'Grün' : 'Blau'}: ${label}`, px, y + 136, 14, price !== null && price > game.coins ? '#c0392b' : p.color, 'center', '#fff');
       });
     } else {
       const price = item.price();
@@ -1881,6 +2029,8 @@ function drawShopIcon(id, cx, cy) {
     ctx.save(); ctx.scale(1.5, 1.5); drawBridge(-32, -36, null); ctx.restore();
   } else if (id === 'trap') {
     ctx.save(); ctx.scale(1.4, 1.4); drawTrap(-66, -40, null); drawTrap(0, -40, null); ctx.restore();
+  } else if (id === 'ropestar') {
+    ctx.save(); ctx.scale(1.6, 1.6); drawRopestar(-36, -40, null); ctx.restore();
   } else if (id === 'wobble') {
     ctx.save(); ctx.scale(1.6, 1.6); drawWobble(-32, -40, null); ctx.restore();
   } else if (id === 'heal') {
