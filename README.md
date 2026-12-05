@@ -26,7 +26,7 @@ Mit `L` im Startbild schaltet ihr **unendlich Leben** an oder aus.
 ## So wird gespielt
 
 1. **Bauzeit:** Stellt euch auf ein Feld im Burghof (helle Fläche) und drückt
-   *Bauen*. Mit der Schwert-Taste wechselt ihr zwischen Mauer, Katapult und Armbrust.
+   *Bauen*. Mit der Schwert-Taste wechselt ihr zwischen den Bauteilen (Mauer, Turm, Gitter, Fahne, Katapult, ...).
    Wenn alles steht, geht zur **Glocke** und drückt die Schwert-Taste.
 2. **Kampf:** Die Raubritter wollen den Burgturm erobern. Haut sie mit dem
    Schwert in die Flucht, schießt mit dem Katapult (davor stellen und Schwert-Taste drücken)
@@ -38,6 +38,11 @@ Mit `L` im Startbild schaltet ihr **unendlich Leben** an oder aus.
    Schwerter: Holz → Eisen → Gold → **Laserschwert** (das Allerstärkste!).
    Der Schwarze Ritter hat übrigens nur ein Holzschwert.
 4. **Neue Bauteile:**
+   - **Turm** (im Burghof): doppelt so stark wie eine Mauer. Oben steht ein kleiner Turmwächter, der von allein auf Angreifer schießt.
+   - **Gitter** (im Burghof): ein eisernes Fallgitter. Wenn ihr oder eure Helfer davorsteht, rasselt es hoch.
+     Für Angreifer bleibt es zu, aber Pfeile fliegen einfach hindurch.
+   - **Fahnen**: Wählt die Fahne aus, stellt euch an eine Mauer, einen Turm oder ein Gitter und drückt *Bauen*.
+     Tock-tock-tock, die Fahne ist eingehämmert! Jede Fahne macht den Block um 5 stärker. Es gibt viele bunte Farben.
    - **Wassergraben** (im Burghof): Angreifer müssen langsam hindurchschwimmen.
    - **Zugbrücke** (im Burghof, liegt über Wasser): Davorstellen und Schwert-Taste drücken = hoch- oder runterkurbeln.
      Unten kann man darüberlaufen, oben ist sie eine feste Sperre.
@@ -52,7 +57,7 @@ Mit `L` im Startbild schaltet ihr **unendlich Leben** an oder aus.
      zum Aufheben, für jede Armbrust gibt es 2 Taler. Dem Schwarzen Ritter klaut er das Holzschwert, dann haut er nur noch ganz schwach.
 5. **Geldsäcke** einsammeln, die im Burghof auftauchen oder die fliehende Ritter fallen lassen.
 6. **Markt** nach jeder Welle: bessere Schwerter und Schilder, ein Pferd,
-   neue Bausteine, Katapulte, Armbrüste, Wassergraben, Zugbrücken, Fallen, Wackelschwerter, Seilsterne oder Burg heilen.
+   neue Bausteine, Türme, Gitter, Fahnen, Katapulte, Armbrüste, Wassergraben, Zugbrücken, Fallen, Wackelschwerter, Seilsterne oder Burg heilen.
 
 Wer alle 5 Wellen übersteht (am Ende kommt der Schwarze Ritter!), hat gewonnen.
 

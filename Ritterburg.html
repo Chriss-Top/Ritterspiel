@@ -36,13 +36,15 @@ const KEEP = { c: 0, r: 4 };      // Burgturm (2x2 Bausteine)
 const BELL = { c: 1, r: 7 };      // Glocke zum Starten der Welle
 const FONT = '"Trebuchet MS", "Comic Sans MS", "Segoe UI", sans-serif';
 
-const ITEMS = ['wall', 'catapult', 'crossbow', 'moat', 'bridge', 'trap', 'wobble', 'ropestar'];
-const ITEM_NAME = { wall: 'Mauer', catapult: 'Katapult', crossbow: 'Armbrust', moat: 'Wassergraben',
+const ITEMS = ['wall', 'tower', 'gate', 'flag', 'catapult', 'crossbow', 'moat', 'bridge', 'trap', 'wobble', 'ropestar'];
+const ITEM_NAME = { wall: 'Mauer', tower: 'Turm', gate: 'Gitter', flag: 'Fahne', catapult: 'Katapult', crossbow: 'Armbrust', moat: 'Wassergraben',
   bridge: 'Zugbrücke', trap: 'Falle', wobble: 'Wackelschwert', ropestar: 'Seilstern' };
-const ITEM_HP = { wall: 10, catapult: 6, crossbow: 6, moat: 1, bridge: 10, trap: 3, wobble: 8, ropestar: 8 };
+const ITEM_HP = { wall: 10, tower: 20, gate: 16, flag: 0, catapult: 6, crossbow: 6, moat: 1, bridge: 10, trap: 3, wobble: 8, ropestar: 8 };
 // Was darf wohin? Fallen nur draußen auf die Wiese, Wackelschwerter überall, der Rest in den Burghof.
 const FIELD_ITEMS = new Set(['trap', 'wobble', 'ropestar']);
-const CASTLE_ITEMS = new Set(['wall', 'catapult', 'crossbow', 'moat', 'bridge', 'wobble', 'ropestar']);
+const FLAG_ON = new Set(['wall', 'tower', 'gate']);   // hier kann man Fahnen einhämmern
+const FLAG_COLORS = ['#d64545', '#3a7bd5', '#ffd23f', '#3cb04a', '#9b59b6', '#ff8c2b'];
+const CASTLE_ITEMS = new Set(['wall', 'tower', 'gate', 'catapult', 'crossbow', 'moat', 'bridge', 'wobble', 'ropestar']);
 const STAR_RANGE = 380;   // so weit fliegt der Seilstern
 const MAX_ALLIES = 8;
 
@@ -224,7 +226,8 @@ function newGame(n, infinite = false) {
   for (let i = 0; i < n; i++) players.push(makePlayer(i, n));
   game = {
     state: 'build', waveIdx: 0, coins: 0,
-    inv: { wall: 20, catapult: 1, crossbow: 1, moat: 6, bridge: 1, trap: 2, wobble: 1, ropestar: 1 },
+    flagN: 0,
+    inv: { wall: 20, tower: 1, gate: 1, flag: 3, catapult: 1, crossbow: 1, moat: 6, bridge: 1, trap: 2, wobble: 1, ropestar: 1 },
     allies: [],
     grid, keep, structs: [keep], players,
     enemies: [], shots: [], bags: [], swords: [], parts: [], floaters: [],
@@ -260,7 +263,7 @@ function structCenter(s) {
 function placeStruct(type, c, r) {
   const s = { type, c, r, w: 1, h: 1, hp: ITEM_HP[type], max: ITEM_HP[type],
     cd: type === 'catapult' ? 1.5 : 0.5, anim: 0, hurt: 0, angle: 0, pop: 0.3,
-    prog: 0, target: 0, crank: 0 };    // prog/target/crank: nur für die Zugbrücke (0 = unten, 1 = oben)
+    prog: 0, target: 0, crank: 0, flag: null, flagT: 0 };    // prog/target/crank: nur für die Zugbrücke (0 = unten, 1 = oben)
   game.grid[c][r] = s;
   game.structs.push(s);
   return s;
@@ -291,14 +294,14 @@ function isWaterTile(c, r) {
 function wobbleLevel() {
   return Math.max(...game.players.map((p) => p.sword));   // das Wackelschwert wächst mit dem besten Schwert mit
 }
-function structureHit(x, y, rad) {
+function structureHit(x, y, rad, shot = false) {
   const c0 = Math.floor((x - rad) / T), c1 = Math.floor((x + rad) / T);
   const r0 = Math.floor((y - rad) / T), r1 = Math.floor((y + rad) / T);
   for (let c = c0; c <= c1; c++) {
     for (let r = r0; r <= r1; r++) {
       if (c < 0 || c >= COLS || r < 0 || r >= ROWS) continue;
       const s = game.grid[c][r];
-      if (!s || !isSolid(s)) continue;
+      if (!s || !isSolid(s) || (shot && s.type === 'gate')) continue;
       const nx = clamp(x, c * T, c * T + T), ny = clamp(y, r * T, r * T + T);
       if ((x - nx) ** 2 + (y - ny) ** 2 < rad * rad) return s;
     }
@@ -332,6 +335,35 @@ function canBuildAt(c, r, item) {
     if ((e.x - nx) ** 2 + (e.y - ny) ** 2 < e.r * e.r) return false;
   }
   return true;
+}
+
+function flagTarget(p, any = false) {
+  let best = null, bd = 44;
+  for (const s of game.structs) {
+    if (!FLAG_ON.has(s.type) || (s.flag && !any)) continue;
+    const nx = clamp(p.x, s.c * T, s.c * T + T), ny = clamp(p.y, s.r * T, s.r * T + T);
+    const d = Math.hypot(p.x - nx, p.y - ny);
+    if (d < bd) { bd = d; best = s; }
+  }
+  return best;
+}
+function hammerFlag(p, s) {
+  game.inv.flag--;
+  s.flag = FLAG_COLORS[game.flagN++ % FLAG_COLORS.length];
+  s.flagT = 0;
+  s.max += 5; s.hp = Math.min(s.max, s.hp + 5);   // eine Fahne macht den Block stärker
+  p.swing = 0.25; p.buildCd = 0.3;
+  for (let i = 0; i < 3; i++) tone(900 - i * 80, 0.05, 'square', 0.07, 500, i * 0.13);   // tock tock tock
+  tone(660, 0.15, 'triangle', 0.08, 990, 0.42);
+  const top = flagPole(s);
+  burst(top.x, top.base, '#ffe9a8', 8, 120, 'star', 5);
+  burst(top.x + 14, top.top + 10, s.flag, 12, 140, 'confetti', 7);
+  floater(top.x, top.top - 16, 'Fahne eingehämmert!', '#fff', false, 20);
+}
+function flagPole(s) {
+  const x = s.c * T + 32, y = s.r * T;
+  if (s.type === 'tower') return { x: x + 22, base: y - 58, top: y - 104 };
+  return { x, base: y - 2, top: y - 46 };
 }
 
 function findRepair(p) {
@@ -666,6 +698,16 @@ function update(dt) {
       if (Math.floor(s.crank * 2) !== Math.floor((s.crank - dt * 10 * (s.target ? 1 : -1)) * 2)) tone(900, 0.03, 'square', 0.03);
     }
   }
+  for (const s of game.structs) {
+    if (s.type === 'gate') {
+      const c = structCenter(s);
+      const friend = game.players.some((q) => q.ko <= 0 && dist(q, c) < 60) || game.allies.some((a) => dist(a, c) < 60);
+      const before = s.prog;
+      s.prog = friend ? Math.min(1, s.prog + dt * 2.5) : Math.max(0, s.prog - dt * 2.5);
+      if ((before === 0 && s.prog > 0) || (before > 0 && s.prog === 0)) { tone(220, 0.12, 'square', 0.05, 160); noise(0.08, 0.06, 2500); }
+    }
+    if (s.flag) s.flagT += dt;
+  }
   updateAllies(dt);
   updateRopestars(dt);
   updateBags(dt);
@@ -791,7 +833,19 @@ function updatePlayer(p, dt) {
   }
 
   // Bautaste
-  if (wasPressed(k.build)) {
+  if (wasPressed(k.build) && ITEMS[p.sel] === 'flag') {
+    const fs = flagTarget(p);
+    if (fs && game.inv.flag > 0) hammerFlag(p, fs);
+    else {
+      const rep = findRepair(p);
+      if (rep) repair(p, rep);
+      else if (p.msgCd <= 0) {
+        const near = flagTarget(p, true);
+        floater(p.x, p.y - 85, fs ? 'Keine Fahnen mehr! (Markt)' : near ? 'Hier weht schon eine Fahne!' : 'Stell dich an eine Mauer, einen Turm oder ein Gitter!', '#ffb3b3', false, 18);
+        SFX.no(); p.msgCd = 0.8;
+      }
+    }
+  } else if (wasPressed(k.build)) {
     const rep = findRepair(p);
     if (rep) repair(p, rep);
     else {
@@ -893,7 +947,7 @@ function updateEnemies(dt) {
       let target = null, best = e.range;
       if (tp && td < best) { target = { x: tp.x, y: tp.y }; best = td; }
       for (const s of game.structs) {
-        if (!isSolid(s)) continue;
+        if (!isSolid(s) || s.type === 'gate') continue;
         const c = structCenter(s);
         const d = Math.hypot(c.x - e.x, c.y - e.y) - (s.w || 1) * T / 2;
         if (d < best) { best = d; target = c; }
@@ -962,6 +1016,21 @@ function updateEnemies(dt) {
 
 function updateTowers(dt) {
   for (const s of game.structs) {
+    if (s.type === 'tower') {   // der Turmwächter schießt von oben
+      s.cd -= dt;
+      const cx = s.c * T + 32, cy = s.r * T + 32;
+      const t = nearestEnemy(cx, cy, 340);
+      if (t) {
+        s.angle = t.x < cx ? -1 : 1;
+        if (s.cd <= 0) {
+          const d = Math.hypot(t.x - cx, t.y - cy) || 1;
+          game.shots.push({ kind: 'bolt', x: cx, y: cy, vx: (t.x - cx) / d * 600, vy: (t.y - cy) / d * 600, h: 96, life: 1.1 });
+          s.cd = 2.2; s.anim = 0.3;
+          SFX.pew();
+        }
+      }
+      continue;
+    }
     if (s.type === 'wobble') {
       s.cd -= dt;
       if (s.cd <= 0) {
@@ -1038,7 +1107,7 @@ function updateShots(dt) {
         }
       }
       if (!s.dead) {
-        const st = structureHit(s.x, s.y, 3);
+        const st = structureHit(s.x, s.y, 3, true);   // durchs Gitter fliegen Pfeile einfach durch
         if (st) { damageStruct(st, s.dmg); s.dead = true; }
       }
     }
@@ -1059,6 +1128,12 @@ const SHOP = [
     apply: (p) => { p.horse = true; return 'Ein schnelles Pferd!'; } },
   { id: 'blocks', name: '5 Bausteine', price: () => 5,
     apply: () => { game.inv.wall += 5; return '+5 Bausteine'; } },
+  { id: 'tower', name: 'Turm', price: () => 12,
+    apply: () => { game.inv.tower++; return '+1 Turm'; } },
+  { id: 'gate', name: 'Gitter', price: () => 8,
+    apply: () => { game.inv.gate++; return '+1 Gitter'; } },
+  { id: 'flag', name: '3 Fahnen', price: () => 5,
+    apply: () => { game.inv.flag += 3; return '+3 Fahnen'; } },
   { id: 'catapult', name: 'Katapult', price: () => 15,
     apply: () => { game.inv.catapult++; return '+1 Katapult'; } },
   { id: 'crossbow', name: 'Armbrust', price: () => 10,
@@ -1077,7 +1152,7 @@ const SHOP = [
     apply: () => { game.keep.hp = Math.min(game.keep.max, game.keep.hp + 10); return '+10 Herzen'; } },
   { id: 'go', name: 'Weiter!' },
 ];
-const CARD = { w: 236, h: 152, gap: 12, x0: (W - (5 * 236 + 4 * 12)) / 2, y0: 172, cols: 5 };
+const CARD = { w: 196, h: 152, gap: 12, x0: (W - (6 * 196 + 5 * 12)) / 2, y0: 172, cols: 6 };
 function cardPos(i) {
   return { x: CARD.x0 + (i % CARD.cols) * (CARD.w + CARD.gap), y: CARD.y0 + Math.floor(i / CARD.cols) * (CARD.h + CARD.gap) };
 }
@@ -1523,6 +1598,12 @@ function drawCrossbowTower(x, y, s) {
 }
 function drawItemIcon(item, x, y) {
   if (item === 'wall') drawWall(x, y, null);
+  else if (item === 'tower') { ctx.save(); ctx.translate(x + 32, y + 62); ctx.scale(0.55, 0.55); drawTower(-32, -62, null); ctx.restore(); }
+  else if (item === 'gate') drawGate(x, y, null);
+  else if (item === 'flag') {
+    ctx.fillStyle = '#7a8088'; rr(x + 16, y + 50, 32, 12, 4); ctx.fill();
+    drawFlag(x + 28, y + 52, y + 2, '#d64545', 1, 0.6);
+  }
   else if (item === 'catapult') drawCatapult(x, y, null);
   else if (item === 'crossbow') drawCrossbowTower(x, y, null);
   else if (item === 'moat') drawMoat(x, y, null);
@@ -1530,6 +1611,108 @@ function drawItemIcon(item, x, y) {
   else if (item === 'trap') drawTrap(x, y, null);
   else if (item === 'wobble') drawWobble(x, y, null);
   else drawRopestar(x, y, null);
+}
+function drawFlag(px, base, top, color, rise, t) {
+  ctx.strokeStyle = '#5b3a1a'; ctx.lineWidth = 3.5; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(px, base); ctx.lineTo(px, top); ctx.stroke();
+  ctx.fillStyle = '#ffd23f'; circle(px, top - 2, 3.5); ctx.fill();
+  const fy = base - 6 - (base - 6 - (top + 2)) * Math.min(1, rise);   // Fahne wird hochgezogen
+  const w = 30, h = 19;
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(px + 1, fy);
+  for (let i = 0; i <= 6; i++) { const k = i / 6; ctx.lineTo(px + 1 + k * w, fy + Math.sin(t * 6 - k * 4) * 3 * k); }
+  for (let i = 6; i >= 0; i--) { const k = i / 6; ctx.lineTo(px + 1 + k * w, fy + h + Math.sin(t * 6 - k * 4) * 3 * k); }
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = 'rgba(0,0,0,0.25)'; ctx.lineWidth = 1.5; ctx.stroke();
+  star(px + 14, fy + h / 2 + Math.sin(t * 6 - 1.9) * 1.5, 5, '#fff');
+}
+function drawTower(x, y, s) {
+  const dmg = s ? 1 - s.hp / s.max : 0;
+  const flash = s && s.hurt > 0;
+  ctx.fillStyle = 'rgba(0,0,0,0.22)'; ell(x + 32, y + 60, 30, 6); ctx.fill();
+  // runder Turmkörper
+  ctx.fillStyle = flash ? '#e8e8e8' : '#8f969e'; rr(x + 6, y - 46, 52, 108, 6); ctx.fill();
+  ctx.fillStyle = flash ? '#fff' : '#a3aab2'; ctx.fillRect(x + 10, y - 44, 12, 104);
+  ctx.fillStyle = 'rgba(0,0,0,0.12)'; ctx.fillRect(x + 46, y - 44, 10, 104);
+  ctx.strokeStyle = '#6f757c'; ctx.lineWidth = 2;
+  ctx.beginPath();
+  for (let i = 0; i < 6; i++) { const yy = y - 30 + i * 16; ctx.moveTo(x + 7, yy); ctx.lineTo(x + 57, yy); }
+  for (let i = 0; i < 6; i++) { const yy = y - 30 + i * 16, off = i % 2 ? 0 : 12; ctx.moveTo(x + 20 + off, yy); ctx.lineTo(x + 20 + off, yy + 16); }
+  ctx.stroke();
+  // Plattform mit Zinnen
+  ctx.fillStyle = flash ? '#f0f0f0' : '#9aa1a9'; rr(x + 1, y - 56, 62, 14, 4); ctx.fill();
+  // Turmwächter
+  if (s) {
+    const d = s.angle || -1, pop = s.anim > 0 ? -4 : 0;
+    ctx.fillStyle = '#3a7bd5'; rr(x + 25, y - 70 + pop, 14, 10, 3); ctx.fill();
+    ctx.fillStyle = '#ffd9b3'; circle(x + 32, y - 75 + pop, 7); ctx.fill();
+    ctx.fillStyle = '#9aa3ad'; ctx.beginPath(); ctx.arc(x + 32, y - 76 + pop, 7.5, Math.PI, 0); ctx.fill();
+    ctx.fillStyle = '#2b1d12'; circle(x + 32 + d * 3, y - 74 + pop, 1.4); ctx.fill();
+    ctx.strokeStyle = '#5b3a1a'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(x + 32 + d * 4, y - 68 + pop); ctx.lineTo(x + 32 + d * 17, y - 73 + pop); ctx.stroke();
+  }
+  for (let i = 0; i < 4; i++) {
+    ctx.fillStyle = flash ? '#f0f0f0' : '#9aa1a9'; rr(x + 2 + i * 16, y - 68, 12, 14, 3); ctx.fill();
+    ctx.fillStyle = flash ? '#fff' : '#b9c0c7'; ctx.fillRect(x + 3 + i * 16, y - 67, 10, 4);
+  }
+  // Fenster und Tür
+  ctx.fillStyle = '#2b2b33';
+  ctx.beginPath(); ctx.moveTo(x + 26, y - 4); ctx.lineTo(x + 26, y - 18); ctx.arc(x + 32, y - 18, 6, Math.PI, 0); ctx.lineTo(x + 38, y - 4); ctx.fill();
+  ctx.fillStyle = '#7a4f27';
+  ctx.beginPath(); ctx.moveTo(x + 21, y + 62); ctx.lineTo(x + 21, y + 40); ctx.arc(x + 32, y + 40, 11, Math.PI, 0); ctx.lineTo(x + 43, y + 62); ctx.fill();
+  ctx.strokeStyle = '#5b3a1a'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(x + 32, y + 30); ctx.lineTo(x + 32, y + 62); ctx.stroke();
+  ctx.fillStyle = '#ffd23f'; circle(x + 37, y + 48, 1.8); ctx.fill();
+  if (dmg > 0.35) {
+    ctx.strokeStyle = '#333'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(x + 14, y - 40); ctx.lineTo(x + 22, y - 26); ctx.lineTo(x + 16, y - 12); ctx.lineTo(x + 24, y + 4); ctx.stroke();
+  }
+  if (dmg > 0.65) {
+    ctx.beginPath(); ctx.moveTo(x + 50, y + 4); ctx.lineTo(x + 42, y + 18); ctx.lineTo(x + 48, y + 30); ctx.stroke();
+    ctx.fillStyle = '#6f757c'; ctx.fillRect(x + 50, y - 68, 12, 8);
+  }
+}
+function drawGate(x, y, s) {
+  const open = s ? s.prog : 0;
+  const flash = s && s.hurt > 0;
+  const dmg = s ? 1 - s.hp / s.max : 0;
+  ctx.fillStyle = 'rgba(0,0,0,0.2)'; ctx.fillRect(x + 4, y + 58, 60, 6);
+  // dunkler Torbogen
+  ctx.fillStyle = 'rgba(40,30,25,0.35)'; ctx.fillRect(x + 14, y + 10, 36, 52);
+  // Fallgitter
+  ctx.save();
+  ctx.beginPath(); ctx.rect(x + 14, y + 8, 36, 54); ctx.clip();
+  const gy = y + 8 - open * 46;
+  ctx.strokeStyle = flash ? '#ddd' : '#3d4249'; ctx.lineWidth = 4; ctx.lineCap = 'butt';
+  ctx.beginPath();
+  for (let i = 0; i < 4; i++) { const bx = x + 18.5 + i * 9; ctx.moveTo(bx, gy); ctx.lineTo(bx, gy + 50); }
+  for (let j = 0; j < 3; j++) { const by = gy + 12 + j * 14; ctx.moveTo(x + 14, by); ctx.lineTo(x + 50, by); }
+  ctx.stroke();
+  ctx.fillStyle = flash ? '#ddd' : '#3d4249';
+  for (let i = 0; i < 4; i++) { const bx = x + 18.5 + i * 9; ctx.beginPath(); ctx.moveTo(bx - 3, gy + 50); ctx.lineTo(bx, gy + 56); ctx.lineTo(bx + 3, gy + 50); ctx.fill(); }
+  ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let i = 0; i < 4; i++) { const bx = x + 17.5 + i * 9; ctx.moveTo(bx, gy); ctx.lineTo(bx, gy + 50); }
+  ctx.stroke();
+  ctx.restore();
+  // Steinrahmen
+  ctx.fillStyle = flash ? '#e8e8e8' : '#8f969e';
+  rr(x + 2, y + 2, 13, 60, 4); ctx.fill();
+  rr(x + 49, y + 2, 13, 60, 4); ctx.fill();
+  ctx.fillStyle = flash ? '#fff' : '#a9b0b8'; rr(x + 2, y - 2, 60, 12, 4); ctx.fill();
+  for (let i = 0; i < 3; i++) {
+    ctx.fillStyle = flash ? '#f0f0f0' : '#9aa1a9'; rr(x + 4 + i * 20, y - 12, 16, 13, 3); ctx.fill();
+    ctx.fillStyle = flash ? '#fff' : '#b9c0c7'; ctx.fillRect(x + 5 + i * 20, y - 11, 14, 4);
+  }
+  ctx.strokeStyle = '#6f757c'; ctx.lineWidth = 2;
+  ctx.beginPath();
+  for (const yy of [24, 42]) { ctx.moveTo(x + 3, y + yy); ctx.lineTo(x + 14, y + yy); ctx.moveTo(x + 50, y + yy); ctx.lineTo(x + 61, y + yy); }
+  ctx.stroke();
+  if (dmg > 0.5) {
+    ctx.strokeStyle = '#333'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(x + 6, y + 6); ctx.lineTo(x + 11, y + 20); ctx.lineTo(x + 6, y + 34); ctx.stroke();
+  }
 }
 function drawMoat(x, y, s) {
   const t = game ? game.t : 0;
@@ -1752,7 +1935,7 @@ function drawBell() {
 }
 function drawStructHp(s) {
   if (s.type === 'keep' || s.type === 'moat' || s.type === 'trap' || s.hp >= s.max) return;
-  const x = s.c * T + 8, y = s.r * T - 14, w = 48;
+  const x = s.c * T + 8, y = s.r * T - (s.type === 'tower' ? 78 : s.flag ? 54 : 14), w = 48;
   ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(x - 1, y - 1, w + 2, 7);
   const f = Math.max(0, s.hp / s.max);
   ctx.fillStyle = f > 0.5 ? '#6ad15a' : f > 0.25 ? '#ffd23f' : '#ff5a5a';
@@ -1767,6 +1950,8 @@ function drawStruct(s) {
     ctx.translate(x + 32, y + 64); ctx.scale(k, 2 - k); ctx.translate(-x - 32, -y - 64);
   }
   if (s.type === 'wall') drawWall(x, y, s);
+  else if (s.type === 'tower') drawTower(x, y, s);
+  else if (s.type === 'gate') drawGate(x, y, s);
   else if (s.type === 'catapult') drawCatapult(x, y, s);
   else if (s.type === 'crossbow') drawCrossbowTower(x, y, s);
   else if (s.type === 'moat') drawMoat(x, y, s);
@@ -1774,6 +1959,7 @@ function drawStruct(s) {
   else if (s.type === 'trap') drawTrap(x, y, s);
   else if (s.type === 'wobble') drawWobble(x, y, s);
   else drawRopestar(x, y, s);
+  if (s.flag) { const f = flagPole(s); drawFlag(f.x, f.base, f.top, s.flag, s.flagT * 1.5, game.t + s.c * 0.7 + s.r * 0.3); }
   ctx.restore();
 }
 function drawBag(b) {
@@ -1850,9 +2036,21 @@ function drawWorld() {
       if (p.ko > 0) continue;
       const c = Math.floor(p.x / T), r = Math.floor(p.y / T);
       const item = ITEMS[p.sel];
+      if (item === 'flag') {
+        const fs = flagTarget(p);
+        if (!fs) continue;
+        const f = flagPole(fs);
+        ctx.globalAlpha = game.inv.flag > 0 ? 0.5 : 0.2;
+        drawFlag(f.x, f.base, f.top, FLAG_COLORS[game.flagN % FLAG_COLORS.length], 1, game.t);
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = p.color; ctx.lineWidth = 3; ctx.setLineDash([8, 6]);
+        ctx.strokeRect(fs.c * T + 3, fs.r * T + 3, T - 6, T - 6);
+        ctx.setLineDash([]);
+        continue;
+      }
       if (!canBuildAt(c, r, item)) continue;
       ctx.globalAlpha = game.inv[item] > 0 ? 0.35 : 0.15;
-      drawItemIcon(item, c * T, r * T);
+      if (item === 'tower') drawTower(c * T, r * T, null); else drawItemIcon(item, c * T, r * T);
       ctx.globalAlpha = 1;
       ctx.strokeStyle = p.color; ctx.lineWidth = 3;
       ctx.setLineDash([8, 6]);
@@ -1912,17 +2110,17 @@ function drawHUD() {
 
   // Vorrat
   ITEMS.forEach((item, i) => {
-    const x = 588 + i * 40;
-    ctx.fillStyle = 'rgba(0,0,0,0.25)'; rr(x, 6, 37, 68, 8); ctx.fill();
-    ctx.save(); ctx.beginPath(); ctx.rect(x, 6, 37, 50); ctx.clip();
-    ctx.translate(x + 2, 16); ctx.scale(0.52, 0.52); drawItemIcon(item, 0, 4); ctx.restore();
-    txt(`${game.inv[item]}`, x + 18.5, 63, 16, game.inv[item] > 0 ? '#fff' : '#ff9a9a');
+    const x = 584 + i * 39;
+    ctx.fillStyle = 'rgba(0,0,0,0.25)'; rr(x, 6, 36, 68, 8); ctx.fill();
+    ctx.save(); ctx.beginPath(); ctx.rect(x, 6, 36, 50); ctx.clip();
+    ctx.translate(x + 2, 17); ctx.scale(0.5, 0.5); drawItemIcon(item, 0, 4); ctx.restore();
+    txt(`${game.inv[item]}`, x + 18, 63, 16, game.inv[item] > 0 ? '#fff' : '#ff9a9a');
   });
 
   // Welle
-  txt(`Welle ${Math.min(game.waveIdx + 1, WAVES.length)} / ${WAVES.length}`, 975, 30, 22, '#fff');
+  txt(`Welle ${Math.min(game.waveIdx + 1, WAVES.length)}/${WAVES.length}`, 442, 22, 15, '#fff', 'right');
   const phase = { build: 'Bauzeit', wave: 'Kampf!', market: 'Markt', over: '', win: 'Gewonnen!' }[game.state];
-  txt(phase, 975, 56, 16, game.state === 'wave' ? '#ff9a9a' : '#b8ffb0');
+  txt(phase, 350, 71, 13, game.state === 'wave' ? '#ff9a9a' : '#b8ffb0');
 }
 function drawHeart(x, y, color) {
   ctx.fillStyle = color;
@@ -1995,18 +2193,18 @@ function drawMarket() {
     rr(x, y, CARD.w, CARD.h, 16); ctx.fill();
     ctx.strokeStyle = '#8a5a2b'; ctx.lineWidth = 4; ctx.stroke();
     ctx.save(); ctx.translate(x + CARD.w / 2, y + 56); ctx.scale(0.62, 0.62); drawShopIcon(item.id, 0, 0); ctx.restore();
-    txt(item.name, x + CARD.w / 2, y + 110, 20, '#2b1d12', 'center', null);
+    txt(item.name, x + CARD.w / 2, y + 100, 18, '#2b1d12', 'center', null);
     if (item.id === 'go') {
       game.players.forEach((p, j) => {
-        const px = x + CARD.w / 2 + (game.players.length > 1 ? (j ? 50 : -50) : 0);
-        txt(m.ready[p.id] ? `${p.id ? 'Grün' : 'Blau'}: bereit!` : `${p.id ? 'Grün' : 'Blau'}: ...`, px, y + 136, 17, p.color, 'center', '#fff');
+        const px = x + CARD.w / 2 + (game.players.length > 1 ? (j ? 48 : -48) : 0);
+        txt(m.ready[p.id] ? `${p.id ? 'Grün' : 'Blau'}: bereit!` : `${p.id ? 'Grün' : 'Blau'}: ...`, px, y + 136, 14, p.color, 'center', '#fff');
       });
     } else if (item.per) {
       game.players.forEach((p, j) => {
         const price = item.price(p);
-        const px = x + CARD.w / 2 + (game.players.length > 1 ? (j ? 58 : -58) : 0);
+        const two = game.players.length > 1;
         const label = price === null ? 'hast du' : `${price} Taler`;
-        txt(`${p.id ? 'Grün' : 'Blau'}: ${label}`, px, y + 136, 14, price !== null && price > game.coins ? '#c0392b' : p.color, 'center', '#fff');
+        txt(`${p.id ? 'Grün' : 'Blau'}: ${label}`, x + CARD.w / 2, y + (two ? (j ? 134 : 119) : 136), two ? 14 : 16, price !== null && price > game.coins ? '#c0392b' : p.color, 'center', '#fff');
       });
     } else {
       const price = item.price();
@@ -2040,6 +2238,15 @@ function drawShopIcon(id, cx, cy) {
     ctx.save(); ctx.scale(0.9, 0.9);
     drawWall(-64, -30, null); drawWall(0, -30, null); drawWall(-32, -78, null);
     ctx.restore();
+  } else if (id === 'tower') {
+    ctx.save(); ctx.scale(0.85, 0.85); drawTower(-32, -30, null); ctx.restore();
+  } else if (id === 'gate') {
+    ctx.save(); ctx.scale(1.4, 1.4); drawGate(-32, -36, null); ctx.restore();
+  } else if (id === 'flag') {
+    const t = game ? game.t : 0;
+    drawFlag(-50, 50, -40, '#d64545', 1, t);
+    drawFlag(-10, 50, -55, '#3a7bd5', 1, t + 1);
+    drawFlag(30, 50, -40, '#ffd23f', 1, t + 2);
   } else if (id === 'catapult') {
     ctx.save(); ctx.scale(1.4, 1.4); drawCatapult(-32, -40, null); ctx.restore();
   } else if (id === 'crossbow') {
