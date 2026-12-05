@@ -23,7 +23,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Webseite zusammenstellen
-        run: mkdir _site && cp index.html game.js _site/ && touch _site/.nojekyll
+        run: |
+          mkdir -p _site/kitzelburg
+          cp index.html game.js Ritterburg.html Kitzelburg.html _site/
+          cp kitzelburg/index.html kitzelburg/game.js _site/kitzelburg/
+          touch _site/.nojekyll
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
