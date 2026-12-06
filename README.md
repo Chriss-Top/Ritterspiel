@@ -26,7 +26,7 @@ Mit `L` im Startbild schaltet ihr **unendlich Leben** an oder aus.
 ## So wird gespielt
 
 1. **Bauzeit:** Stellt euch auf ein Feld im Burghof (helle Fläche) und drückt
-   *Bauen*. Mit der Schwert-Taste wechselt ihr zwischen den Bauteilen (Mauer, Turm, Gitter, Fahne, Katapult, ...).
+   *Bauen*. Mit der Schwert-Taste wechselt ihr zwischen den Bauteilen (Mauer, Turm, Gitter, Katapultmauer, Fahne, Katapult, ...).
    Wenn alles steht, geht zur **Glocke** und drückt die Schwert-Taste.
 2. **Kampf:** Die Raubritter wollen den Burgturm erobern. Haut sie mit dem
    Schwert in die Flucht, schießt mit dem Katapult (davor stellen und Schwert-Taste drücken)
@@ -38,7 +38,10 @@ Mit `L` im Startbild schaltet ihr **unendlich Leben** an oder aus.
    Schwerter: Holz → Eisen → Gold → **Laserschwert** (das Allerstärkste!).
    Der Schwarze Ritter hat übrigens nur ein Holzschwert.
 4. **Neue Bauteile:**
-   - **Turm** (im Burghof): doppelt so stark wie eine Mauer. Oben steht ein kleiner Turmwächter, der von allein auf Angreifer schießt.
+   - **Turm** (im Burghof): doppelt so stark wie eine Mauer. Oben steht ein Turmwächter mit einer **Kanone**:
+     BUMM, er schießt von allein Kanonenkugeln auf Angreifer in der Nähe.
+   - **Katapultmauer** (im Burghof): eine Mauer mit eingebautem Katapult. Geht hinein (nur Kopf und Schultern schauen heraus)
+     und drückt im Kampf die Schwert-Taste: Ihr schießt selbst einen Stein auf den nächsten Angreifer. Nachladen geht schnell!
    - **Gitter** (im Burghof): ein eisernes Fallgitter. Wenn ihr oder eure Helfer davorsteht, rasselt es hoch.
      Für Angreifer bleibt es zu, aber Pfeile fliegen einfach hindurch.
    - **Fahnen**: Wählt die Fahne aus, stellt euch an eine Mauer, einen Turm oder ein Gitter und drückt *Bauen*.
@@ -53,11 +56,14 @@ Mit `L` im Startbild schaltet ihr **unendlich Leben** an oder aus.
      zurückwirft. Es hat immer das beste Schwert, das einer von euch gerade hat, bis hin zum Laserschwert.
    - **Seilstern** (drinnen und draußen): ein großer, magnetischer Stern an einem Seil. Stellt euch **hinter** das Gerät
      und drückt die Schwert-Taste auf den roten Knopf: Der Stern schießt nach vorne und zieht allen Angreifern in seiner Reihe
-     Schwerter und Armbrüste weg. Ohne Waffe laufen sie nach Hause. Die Schwerter liegen danach vor dem Seilstern
-     zum Aufheben, für jede Armbrust gibt es 2 Taler. Dem Schwarzen Ritter klaut er das Holzschwert, dann haut er nur noch ganz schwach.
+     Schwerter, Armbrüste, **Schilde, Helme und Rüstungen** weg und sogar ihre **Pferde**! Übrig bleibt nur das Unterhemd
+     mit roten Punkten, und so laufen sie schnell nach Hause. Die Schwerter liegen danach vor dem Seilstern zum Aufheben,
+     für Armbrüste, Schilde und Rüstungen gibt es Taler. Ein eingefangenes Pferd wartet vor dem Seilstern:
+     Wer noch keins hat, läuft hin und reitet ab sofort, sonst kommt es für 4 Taler in den Stall.
+     Dem Schwarzen Ritter klaut er Holzschwert und Rüstung, dann haut er nur noch ganz schwach.
 5. **Geldsäcke** einsammeln, die im Burghof auftauchen oder die fliehende Ritter fallen lassen.
 6. **Markt** nach jeder Welle: bessere Schwerter und Schilder, ein Pferd,
-   neue Bausteine, Türme, Gitter, Fahnen, Katapulte, Armbrüste, Wassergraben, Zugbrücken, Fallen, Wackelschwerter, Seilsterne oder Burg heilen.
+   neue Bausteine, Türme, Gitter, Katapultmauern, Fahnen, Katapulte, Armbrüste, Wassergraben, Zugbrücken, Fallen, Wackelschwerter, Seilsterne oder Burg heilen.
 
 Wer alle 5 Wellen übersteht (am Ende kommt der Schwarze Ritter!), hat gewonnen.
 
