@@ -36,10 +36,12 @@ Mit `L` im Startbild schaltet ihr **unendlich Leben** an oder aus.
 3. **Schwerter aufheben:** Besiegte Feinde lassen oft ihr Schwert fallen. Lauft darüber:
    Ist es besser als eures, bekommt ihr es sofort. Sonst gibt es 2 Taler dafür.
    Schwerter: Holz → Eisen → Gold → **Laserschwert** (das Allerstärkste!).
+   Findet ihr genau das Schwert, das ihr schon habt, wird eures **ein Stück länger** und reicht weiter,
+   bis zum **Riesenschwert** mit 5 Längen.
    Der Schwarze Ritter hat übrigens nur ein Holzschwert.
 4. **Neue Bauteile:**
    - **Turm** (im Burghof): doppelt so stark wie eine Mauer. Oben steht ein Turmwächter mit einer **Kanone**:
-     BUMM, er schießt von allein Kanonenkugeln auf Angreifer in der Nähe.
+     BUMM, er schießt ganz von allein Kanonenkugeln auf Angreifer, über die ganze Wiese.
    - **Katapultmauer** (im Burghof): eine Mauer mit eingebautem Katapult. Geht hinein (nur Kopf und Schultern schauen heraus)
      und drückt im Kampf die Schwert-Taste: Ihr schießt selbst einen Stein auf den nächsten Angreifer. Nachladen geht schnell!
    - **Gitter** (im Burghof): ein eisernes Fallgitter. Wenn ihr oder eure Helfer davorsteht, rasselt es hoch.
@@ -60,9 +62,15 @@ Mit `L` im Startbild schaltet ihr **unendlich Leben** an oder aus.
      mit roten Punkten, und so laufen sie schnell nach Hause. Die Schwerter liegen danach vor dem Seilstern zum Aufheben,
      für Armbrüste, Schilde und Rüstungen gibt es Taler. Ein eingefangenes Pferd wartet vor dem Seilstern:
      Wer noch keins hat, läuft hin und reitet ab sofort, sonst kommt es für 4 Taler in den Stall.
+     Auch **Geparden** kann er einsaugen, genau wie Pferde.
      Dem Schwarzen Ritter klaut er Holzschwert und Rüstung, dann haut er nur noch ganz schwach.
-5. **Geldsäcke** einsammeln, die im Burghof auftauchen oder die fliehende Ritter fallen lassen.
-6. **Markt** nach jeder Welle: bessere Schwerter und Schilder, ein Pferd,
+     Trefft ihr ihn ein **zweites Mal**, ist sogar sein Unterhemd weg: Dann flüchtet er schnell in einer Holztonne nach Hause!
+5. **Schwarzer-Ritter-Knopf:** Oben rechts im Bild ist ein Knopf (oder Taste **B**).
+   Damit kommt jederzeit sofort ein Schwarzer Ritter angestapft. In der Bauzeit geht damit gleich der Kampf los.
+6. **Geparden:** Manche Angreifer reiten auf Geparden. Die sind noch schneller als Pferde!
+   Im Markt könnt ihr euch selbst einen Geparden kaufen, oder ihr klaut einen mit dem Seilstern.
+7. **Geldsäcke** einsammeln, die im Burghof auftauchen oder die fliehende Ritter fallen lassen.
+8. **Markt** nach jeder Welle: bessere Schwerter und Schilder, ein Pferd oder einen Geparden,
    neue Bausteine, Türme, Gitter, Katapultmauern, Fahnen, Katapulte, Armbrüste, Wassergraben, Zugbrücken, Fallen, Wackelschwerter, Seilsterne oder Burg heilen.
 
 Wer alle 5 Wellen übersteht (am Ende kommt der Schwarze Ritter!), hat gewonnen.
