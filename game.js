@@ -7,12 +7,34 @@
 // ---------- Grundwerte ----------
 const W = 1280, H = 720;          // Bildgröße
 const T = 64;                     // Größe eines Bausteins
-const COLS = 20, ROWS = 10;       // Spielfeld in Bausteinen
 const TOP = 80;                   // Höhe der Anzeige oben
-const WORLD_H = ROWS * T;         // 640
-const CASTLE_COLS = 8;            // Burghof = die linken 8 Spalten
-const KEEP = { c: 0, r: 4 };      // Burgturm (2x2 Bausteine)
-const BELL = { c: 1, r: 7 };      // Glocke zum Starten der Welle
+// Diese Werte hängen von der Spielart ab (siehe setLayout):
+//  normal: Burg links, Angreifer von rechts
+//  Mitte:  größeres Feld (feiner gezeichnet), Burg in der Mitte, Angreifer von beiden Seiten
+let MID = false;
+let COLS = 20, ROWS = 10;         // Spielfeld in Bausteinen
+let WORLD_W = 1280, WORLD_H = 640;
+let VIEW = 1;                     // Zoom beim Zeichnen
+let CASTLE_C0 = 0, CASTLE_C1 = 8; // Burghof = Spalten CASTLE_C0 .. CASTLE_C1-1
+let KEEP = { c: 0, r: 4 };        // Burgturm (2x2 Bausteine)
+let BELL = { c: 1, r: 7 };        // Glocke zum Starten der Welle
+function setLayout(mid) {
+  MID = mid;
+  if (mid) {
+    COLS = 30; ROWS = 15; VIEW = 2 / 3;
+    CASTLE_C0 = 11; CASTLE_C1 = 19;
+    KEEP = { c: 14, r: 6 }; BELL = { c: 12, r: 11 };
+  } else {
+    COLS = 20; ROWS = 10; VIEW = 1;
+    CASTLE_C0 = 0; CASTLE_C1 = 8;
+    KEEP = { c: 0, r: 4 }; BELL = { c: 1, r: 7 };
+  }
+  WORLD_W = COLS * T; WORLD_H = ROWS * T;
+  bgCanvas = null;
+}
+const inCastleCol = (c) => c >= CASTLE_C0 && c < CASTLE_C1;
+const inCastleX = (x) => x >= CASTLE_C0 * T && x < CASTLE_C1 * T;
+const onField = (x, m = 10) => x > m && x < WORLD_W - m;   // noch im Bild?
 const FONT = '"Trebuchet MS", "Comic Sans MS", "Segoe UI", sans-serif';
 
 const ITEMS = ['wall', 'tower', 'gate', 'catwall', 'flag', 'catapult', 'crossbow', 'moat', 'bridge', 'trap', 'wobble', 'ropestar'];
@@ -185,6 +207,7 @@ function star(x, y, r, color) {
 let mode = 'title';      // 'title' oder 'play'
 let titlePlayers = 2;
 let titleInfinite = false;
+let titleMid = false;
 let game = null;
 
 function makePlayer(id, n) {
@@ -196,7 +219,7 @@ function makePlayer(id, n) {
     name: id ? 'Ritter Grün' : 'Ritter Blau',
     color: id ? '#3cb04a' : '#3a7bd5',
     plume: id ? '#ffe14d' : '#ff5a5a',
-    x: 220, y: n === 1 ? 330 : (id ? 390 : 270),
+    x: KEEP.c * T + 220, y: KEEP.r * T + (n === 1 ? 74 : (id ? 134 : 14)),
     dir: 1, hp: 10, max: 10,
     sword: 1, swordLen: 1, shield: 1, horse: false, cheetah: false,
     swing: 0, swingCd: 0, buildCd: 0, ko: 0, hurt: 0,
@@ -204,7 +227,8 @@ function makePlayer(id, n) {
   };
 }
 
-function newGame(n, infinite = false) {
+function newGame(n, infinite = false, mid = false) {
+  setLayout(mid);
   const grid = [];
   for (let c = 0; c < COLS; c++) grid.push(new Array(ROWS).fill(null));
   const keep = { type: 'keep', c: KEEP.c, r: KEEP.r, w: 2, h: 2, hp: 30, max: 30, hurt: 0, anim: 0 };
@@ -214,7 +238,8 @@ function newGame(n, infinite = false) {
   game = {
     state: 'build', waveIdx: 0, coins: 0,
     flagN: 0,
-    inv: { wall: 20, tower: 1, gate: 1, catwall: 1, flag: 3, catapult: 1, crossbow: 1, moat: 6, bridge: 1, trap: 2, wobble: 1, ropestar: 1 },
+    mid, sideFlip: 1,
+    inv: { wall: mid ? 32 : 20, tower: 1, gate: 1, catwall: 1, flag: 3, catapult: 1, crossbow: 1, moat: 6, bridge: 1, trap: 2, wobble: 1, ropestar: 1 },
     allies: [],
     grid, keep, structs: [keep], players,
     enemies: [], shots: [], bags: [], swords: [], horses: [], parts: [], floaters: [],
@@ -250,7 +275,8 @@ function structCenter(s) {
 function placeStruct(type, c, r) {
   const s = { type, c, r, w: 1, h: 1, hp: ITEM_HP[type], max: ITEM_HP[type],
     cd: type === 'catapult' ? 1.5 : type === 'catwall' ? 0 : 0.5, anim: 0, hurt: 0, angle: 0, pop: 0.3,
-    prog: 0, target: 0, crank: 0, flag: null, flagT: 0 };    // prog/target/crank: nur für die Zugbrücke (0 = unten, 1 = oben)
+    prog: 0, target: 0, crank: 0, flag: null, flagT: 0,
+    dir: MID && (c + 0.5) * T < WORLD_W / 2 ? -1 : 1 };   // dir: in welche Richtung der Seilstern schießt    // prog/target/crank: nur für die Zugbrücke (0 = unten, 1 = oben)
   game.grid[c][r] = s;
   game.structs.push(s);
   return s;
@@ -312,7 +338,7 @@ function damageStruct(s, d) {
 }
 function canBuildAt(c, r, item) {
   if (c < 0 || c >= COLS || r < 0 || r >= ROWS) return false;
-  const field = c >= CASTLE_COLS;
+  const field = !inCastleCol(c);
   if (field ? !FIELD_ITEMS.has(item) : !CASTLE_ITEMS.has(item)) return false;
   if (game.grid[c][r]) return false;
   if (c === BELL.c && r === BELL.r) return false;
@@ -369,9 +395,9 @@ function findRepair(p) {
 function spawnBag(x, y) {
   if (x === undefined) {
     for (let tries = 0; tries < 20; tries++) {
-      x = rand(150, CASTLE_COLS * T - 30);
+      x = rand(CASTLE_C0 * T + 30, CASTLE_C1 * T - 30);
       y = rand(40, WORLD_H - 30);
-      if (!(x < 150 && y > 230 && y < 410)) break;
+      if (!(x > KEEP.c * T - 30 && x < (KEEP.c + 2) * T + 30 && y > KEEP.r * T - 30 && y < (KEEP.r + 2) * T + 30)) break;
     }
   }
   game.bags.push({ x, y, v: 5, t: 0 });
@@ -415,7 +441,7 @@ function ringBell() {
   game.stateT = 0;
   const w = WAVES[game.waveIdx];
   const q = [];
-  for (const type of ['foot', 'rider', 'cheetah', 'archer']) for (let i = 0; i < (w[type] || 0); i++) q.push(type);
+  for (const type of ['foot', 'rider', 'cheetah', 'archer']) for (let i = 0; i < Math.round((w[type] || 0) * (MID ? 1.3 : 1)); i++) q.push(type);
   for (let i = q.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [q[i], q[j]] = [q[j], q[i]]; }
   // zuerst kommt immer ein einfacher Ritter
   const fi = q.indexOf('foot');
@@ -434,13 +460,14 @@ function enemySwordLevel(type) {
   const laser = 0.02 + 0.02 * w, gold = laser + 0.05 + 0.1 * w, iron = gold + 0.25 + 0.1 * w;
   return r < laser ? 4 : r < gold ? 3 : r < iron ? 2 : 1;
 }
-function spawnEnemy(type) {
+function spawnEnemy(type, side) {
   const d = ENEMY[type];
+  if (side === undefined) { side = 1; if (MID) { game.sideFlip = -game.sideFlip; side = game.sideFlip; } }
   const hp = type === 'boss' ? d.hp : Math.ceil(d.hp * (1 + 0.2 * game.waveIdx));
   game.enemies.push({
     type, ...d, hp, max: hp,
-    x: W + 40, y: rand(50, WORLD_H - 50),
-    sword: enemySwordLevel(type), atkCd: 1, swing: 0, hurt: 0, walk: rand(0, 5), flee: false, kx: 0, ky: 0, dir: -1, moving: true,
+    side, x: side > 0 ? WORLD_W + 40 : -40, y: rand(50, WORLD_H - 50),
+    sword: enemySwordLevel(type), atkCd: 1, swing: 0, hurt: 0, walk: rand(0, 5), flee: false, kx: 0, ky: 0, dir: -side, moving: true,
   });
   if (type === 'boss') showBanner('Der Schwarze Ritter!', 'Hihi, er hat nur ein Holzschwert!', 3);
 }
@@ -505,7 +532,7 @@ function hurtPlayer(p, d) {
 function nearestEnemy(x, y, range) {
   let best = null, bd = range;
   for (const e of game.enemies) {
-    if (e.flee || e.fall > 0 || e.x > W + 10) continue;
+    if (e.flee || e.fall > 0 || !onField(e.x, -10)) continue;
     const d = Math.hypot(e.x - x, e.y - y);
     if (d < bd) { bd = d; best = e; }
   }
@@ -515,7 +542,7 @@ function fireCatapult(s, target) {
   const c = structCenter(s);
   s.cd = 4.5;
   s.anim = 0.5;
-  const lead = target.speed * 0.9;
+  const lead = target.speed * 0.9 * (target.side || 1);
   const tx = target.x - lead, ty = target.y;
   const d = Math.hypot(tx - c.x, ty - c.y);
   game.shots.push({ kind: 'boulder', sx: c.x, sy: c.y, tx, ty, t: 0, dur: 0.6 + d / 900, peak: 80 + d * 0.25 });
@@ -530,8 +557,8 @@ function makeAlly(e) {
   }
   let x = 0, y = 0;
   for (let tries = 0; tries < 20; tries++) {
-    x = rand(170, CASTLE_COLS * T - 40); y = rand(50, WORLD_H - 40);
-    if (!inWater(x, y)) break;
+    x = rand(CASTLE_C0 * T + 40, CASTLE_C1 * T - 40); y = rand(50, WORLD_H - 40);
+    if (!inWater(x, y) && !inKeep(x, y)) break;
   }
   const boss = e.type === 'boss';
   const a = {
@@ -590,7 +617,7 @@ function updateAllies(dt) {
     const dx = tx - a.x, dy = ty - a.y, d = Math.hypot(dx, dy);
     if (d > stop) {
       const sp = (a.cheetah ? 190 : a.horse ? 140 : 95) * dt * (inWater(a.x, a.y) ? 0.55 : 1);
-      a.x = clamp(a.x + dx / d * Math.min(sp, d), 16, W - 16);
+      a.x = clamp(a.x + dx / d * Math.min(sp, d), 16, WORLD_W - 16);
       a.y = clamp(a.y + dy / d * Math.min(sp, d), 16, WORLD_H - 6);
       if (Math.abs(dx) > 2) a.dir = dx > 0 ? 1 : -1;
       a.moving = true;
@@ -603,10 +630,10 @@ function updateAllies(dt) {
 // ---------- Seilstern ----------
 function starPos(s) {
   const ext = s.shot ? s.shot.ext : 0;
-  return { x: s.c * T + 56 + ext, y: s.r * T + 44 };
+  return { x: s.dir < 0 ? s.c * T + 8 - ext : s.c * T + 56 + ext, y: s.r * T + 44 };
 }
 function fireStar(s, p) {
-  if (p.x > s.c * T + 40) {     // der Knopf ist hinten (auf der Burgseite)
+  if (s.dir < 0 ? p.x < s.c * T + 24 : p.x > s.c * T + 40) {     // der Knopf ist hinten (auf der Burgseite)
     if (p.msgCd <= 0) { floater(p.x, p.y - 85, 'Der Knopf ist hinten!'); p.msgCd = 0.8; }
     return;
   }
@@ -628,7 +655,7 @@ function updateRopestars(dt) {
     if (sh.phase === 'out') {
       sh.ext += 760 * dt;
       starGrab(s);
-      if (sh.ext >= STAR_RANGE || starPos(s).x > W - 20) sh.phase = 'back';
+      if (sh.ext >= STAR_RANGE || !onField(starPos(s).x, 20)) sh.phase = 'back';
     } else {
       sh.ext -= 480 * dt;
       starGrab(s);
@@ -690,7 +717,7 @@ function starGrab(s) {
 // Zurück am Gerät fallen die eingesammelten Schwerter vor den Seilstern
 function starDeliver(s, loot) {
   loot.forEach((l, i) => {
-    const x = clamp(s.c * T + 90 + (i % 3) * 22, 20, W - 20), y = clamp(s.r * T + 30 + Math.floor(i / 3) * 18 + rand(-4, 4), 20, WORLD_H - 10);
+    const x = clamp(s.c * T + 32 + s.dir * (58 + (i % 3) * 22), 20, WORLD_W - 20), y = clamp(s.r * T + 30 + Math.floor(i / 3) * 18 + rand(-4, 4), 20, WORLD_H - 10);
     if (l === 'bow') {
       game.coins += 2;
       floater(x, y - 40, 'Armbrust: +2 Taler', '#ffd23f', false, 16);
@@ -700,7 +727,7 @@ function starDeliver(s, loot) {
       game.coins += 5;
       floater(x, y - 70, 'Unterhemd vom Schwarzen Ritter: +5 Taler!', '#ffd23f', false, 18);
     } else if (l.horse || l.cheetah) {
-      const h = { x: clamp(s.c * T + 120 + rand(-10, 30), 30, W - 30), y: clamp(s.r * T + 70 + rand(-10, 20), 30, WORLD_H - 10), t: 0, color: l.horse, cheetah: !!l.cheetah };
+      const h = { x: clamp(s.c * T + 32 + s.dir * (88 + rand(-10, 30)), 30, WORLD_W - 30), y: clamp(s.r * T + 70 + rand(-10, 20), 30, WORLD_H - 10), t: 0, color: l.horse, cheetah: !!l.cheetah };
       game.horses.push(h);
       floater(h.x, h.y - 80, l.cheetah ? 'Ein Gepard! Wer will reiten?' : 'Ein Pferd! Wer will reiten?', '#ffd23f', false, 18);
     } else {
@@ -708,7 +735,7 @@ function starDeliver(s, loot) {
     }
   });
   const gear = loot.filter((l) => l === 'shield' || l.armor).length;
-  if (gear) floater(s.c * T + 90, s.r * T - 50, `Schilde & Rüstungen: +${gear} Taler`, '#ffd23f', false, 16);
+  if (gear) floater(s.c * T + 32 + s.dir * 58, s.r * T - 50, `Schilde & Rüstungen: +${gear} Taler`, '#ffd23f', false, 16);
   if (loot.length) { SFX.coin(); burst(s.c * T + 56, s.r * T + 40, '#ffe14d', 10, 120, 'star', 5); }
 }
 
@@ -819,7 +846,7 @@ function updatePlayer(p, dt) {
     const len = Math.hypot(mx, my);
     const sp = (p.cheetah ? 330 : p.horse ? 260 : 165) * dt * (inWater(p.x, p.y) ? 0.55 : 1);
     if (mx) p.dir = mx > 0 ? 1 : -1;
-    const nx = clamp(p.x + mx / len * sp, 16, W - 16);
+    const nx = clamp(p.x + mx / len * sp, 16, WORLD_W - 16);
     const ny = clamp(p.y + my / len * sp, 16, WORLD_H - 6);
     if (!inKeep(nx, p.y)) p.x = nx;
     if (!inKeep(p.x, ny)) p.y = ny;
@@ -962,7 +989,7 @@ function updatePlayer(p, dt) {
           SFX.no(); p.msgCd = 0.8;
         }
       } else if (p.msgCd <= 0 && c >= 0 && c < COLS && !game.grid[c][r]) {
-        const field = c >= CASTLE_COLS;
+        const field = !inCastleCol(c);
         if (field && !FIELD_ITEMS.has(item)) { floater(p.x, p.y - 85, `${ITEM_NAME[item]}: nur im Burghof!`, '#ffb3b3'); p.msgCd = 0.8; }
         else if (!field && !CASTLE_ITEMS.has(item)) { floater(p.x, p.y - 85, 'Fallen gehören raus auf die Wiese!', '#ffb3b3'); p.msgCd = 0.8; }
       }
@@ -973,7 +1000,7 @@ function updatePlayer(p, dt) {
   }
 }
 function inKeep(x, y) {
-  return x < (KEEP.c + 2) * T + 10 && y > KEEP.r * T - 4 && y < (KEEP.r + 2) * T + 10;
+  return x > KEEP.c * T - 10 && x < (KEEP.c + 2) * T + 10 && y > KEEP.r * T - 4 && y < (KEEP.r + 2) * T + 10;
 }
 function repair(p, s) {
   s.hp = Math.min(s.max, s.hp + 1);
@@ -1018,7 +1045,7 @@ function updateEnemies(dt) {
     e.walk += dt;
     e.hurt = Math.max(0, e.hurt - dt);
     e.swing = Math.max(0, e.swing - dt);
-    if (e.flee) { e.x += 230 * dt; e.dir = 1; e.moving = true; continue; }
+    if (e.flee) { e.x += 230 * dt * (e.side || 1); e.dir = e.side || 1; e.moving = true; continue; }
     if (e.fall > 0) {   // rutscht durch die Falle
       e.fall -= dt;
       if (e.fall <= 0) { e.gone = true; makeAlly(e); }
@@ -1044,7 +1071,7 @@ function updateEnemies(dt) {
       if (d < td) { td = d; tp = p; }
     }
 
-    if (e.type === 'archer' && e.x < W - 20) {
+    if (e.type === 'archer' && onField(e.x, 20)) {
       let target = null, best = e.range;
       if (tp && td < best) { target = { x: tp.x, y: tp.y }; best = td; }
       for (const s of game.structs) {
@@ -1089,7 +1116,7 @@ function updateEnemies(dt) {
     }
     // Falle?
     const tr = structAt(e.x, e.y);
-    if (tr && tr.type === 'trap' && tr.hp >= tr.max && e.x < W - 10) {
+    if (tr && tr.type === 'trap' && tr.hp >= tr.max && onField(e.x)) {
       tr.hp = 0;
       e.fall = 0.6;
       e.moving = false;
@@ -1112,7 +1139,7 @@ function updateEnemies(dt) {
       }
     }
   }
-  game.enemies = game.enemies.filter((e) => !e.gone && !(e.flee && e.x > W + 80));
+  game.enemies = game.enemies.filter((e) => !e.gone && !(e.flee && !onField(e.x, -80)));
 }
 
 function updateTowers(dt) {
@@ -1124,7 +1151,7 @@ function updateTowers(dt) {
       if (t) {
         s.angle = t.x < cx ? -1 : 1;
         if (s.cd <= 0) {   // BUMM! Kanonenkugel vom Turm
-          const tx = t.x - t.speed * 0.5 * (t.flee ? 0 : 1), ty = t.y;
+          const tx = t.x - (t.side || 1) * t.speed * 0.5 * (t.flee ? 0 : 1), ty = t.y;
           const d = Math.hypot(tx - cx, ty - cy);
           game.shots.push({ kind: 'boulder', ball: true, sx: cx + s.angle * 24, sy: cy, tx, ty, t: 0, dur: 0.35 + d / 1100, peak: 30 + d * 0.12, h0: 108, dmg: 2, rad: 60 });
           s.cd = 1.8; s.anim = 0.4;
@@ -1195,7 +1222,7 @@ function updateShots(dt) {
       continue;
     }
     s.x += s.vx * dt; s.y += s.vy * dt; s.life -= dt;
-    if (s.life <= 0 || s.x < -20 || s.x > W + 60 || s.y < -20 || s.y > WORLD_H + 20) { s.dead = true; continue; }
+    if (s.life <= 0 || s.x < -60 || s.x > WORLD_W + 60 || s.y < -20 || s.y > WORLD_H + 20) { s.dead = true; continue; }
     if (s.kind === 'bolt') {
       for (const e of game.enemies) {
         if (!e.flee && Math.hypot(e.x - s.x, e.y - s.y) < e.r + 6) {
@@ -1314,66 +1341,77 @@ function buy(p, idx) {
 let bgCanvas = null;
 function makeBackground() {
   const c = document.createElement('canvas');
-  c.width = W; c.height = WORLD_H;
+  c.width = WORLD_W; c.height = WORLD_H;
   const g = c.getContext('2d');
   let seed = 7;
   const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+  const PY = (KEEP.r + 1) * T;                     // Höhe des Weges
+  const pathY = (x) => PY + Math.sin(x / 90) * 25;
+  const x0 = CASTLE_C0 * T, x1 = CASTLE_C1 * T;
+  const fields = MID ? [[0, x0], [x1, WORLD_W]] : [[x1, WORLD_W]];
   g.fillStyle = '#86c96a';
-  g.fillRect(0, 0, W, WORLD_H);
-  for (let i = 0; i < 260; i++) {
+  g.fillRect(0, 0, WORLD_W, WORLD_H);
+  const area = WORLD_W * WORLD_H / (1280 * 640);
+  for (let i = 0; i < 260 * area; i++) {
     g.fillStyle = rnd() < 0.5 ? '#7dbf60' : '#92d276';
     g.beginPath();
-    g.ellipse(rnd() * W, rnd() * WORLD_H, 10 + rnd() * 30, 6 + rnd() * 14, 0, 0, Math.PI * 2);
+    g.ellipse(rnd() * WORLD_W, rnd() * WORLD_H, 10 + rnd() * 30, 6 + rnd() * 14, 0, 0, Math.PI * 2);
     g.fill();
-  }
-  // Weg zur Burg
-  g.fillStyle = '#d8b878';
-  g.beginPath();
-  for (let x = CASTLE_COLS * T - 20; x <= W; x += 16) g.lineTo(x, 320 + Math.sin(x / 90) * 25 - 38);
-  for (let x = W; x >= CASTLE_COLS * T - 20; x -= 16) g.lineTo(x, 320 + Math.sin(x / 90) * 25 + 38);
-  g.closePath();
-  g.fill();
-  for (let i = 0; i < 60; i++) {
-    const x = CASTLE_COLS * T + rnd() * (W - CASTLE_COLS * T);
-    g.fillStyle = '#c9a66b';
-    g.beginPath();
-    g.ellipse(x, 320 + Math.sin(x / 90) * 25 + (rnd() - 0.5) * 50, 3 + rnd() * 4, 2 + rnd() * 2, 0, 0, Math.PI * 2);
-    g.fill();
-  }
-  // Grasbüschel und Blumen
-  for (let i = 0; i < 140; i++) {
-    const x = CASTLE_COLS * T + 10 + rnd() * (W - CASTLE_COLS * T - 10), y = rnd() * WORLD_H;
-    if (Math.abs(y - (320 + Math.sin(x / 90) * 25)) < 45) continue;
-    g.strokeStyle = '#5ea844'; g.lineWidth = 2;
-    g.beginPath(); g.moveTo(x - 4, y - 7); g.lineTo(x, y); g.lineTo(x + 4, y - 8); g.moveTo(x, y); g.lineTo(x, y - 9); g.stroke();
   }
   const flowerCols = ['#fff', '#ffe14d', '#ff8cdb', '#ff6b6b', '#b8a6ff'];
-  for (let i = 0; i < 70; i++) {
-    const x = CASTLE_COLS * T + 10 + rnd() * (W - CASTLE_COLS * T - 10), y = rnd() * WORLD_H;
-    if (Math.abs(y - (320 + Math.sin(x / 90) * 25)) < 45) continue;
-    g.fillStyle = flowerCols[Math.floor(rnd() * flowerCols.length)];
-    for (let k = 0; k < 5; k++) {
-      const a = k * Math.PI * 2 / 5;
-      g.beginPath(); g.arc(x + Math.cos(a) * 3.5, y + Math.sin(a) * 3.5, 2.6, 0, Math.PI * 2); g.fill();
+  for (const [fa, fb] of fields) {
+    const a = fa === 0 ? 0 : fa - 20, b = fb === WORLD_W ? WORLD_W : fb + 20;   // Weg zur Burg
+    g.fillStyle = '#d8b878';
+    g.beginPath();
+    for (let x = a; x <= b; x += 16) g.lineTo(x, pathY(x) - 38);
+    for (let x = b; x >= a; x -= 16) g.lineTo(x, pathY(x) + 38);
+    g.closePath();
+    g.fill();
+    const fw = (fb - fa) / (1280 - 512);
+    for (let i = 0; i < 60 * fw; i++) {
+      const x = fa + rnd() * (fb - fa);
+      g.fillStyle = '#c9a66b';
+      g.beginPath();
+      g.ellipse(x, pathY(x) + (rnd() - 0.5) * 50, 3 + rnd() * 4, 2 + rnd() * 2, 0, 0, Math.PI * 2);
+      g.fill();
     }
-    g.fillStyle = '#ffb300'; g.beginPath(); g.arc(x, y, 2, 0, Math.PI * 2); g.fill();
+    // Grasbüschel und Blumen
+    for (let i = 0; i < 140 * fw * (WORLD_H / 640); i++) {
+      const x = fa + 10 + rnd() * (fb - fa - 20), y = rnd() * WORLD_H;
+      if (Math.abs(y - pathY(x)) < 45) continue;
+      g.strokeStyle = '#5ea844'; g.lineWidth = 2;
+      g.beginPath(); g.moveTo(x - 4, y - 7); g.lineTo(x, y); g.lineTo(x + 4, y - 8); g.moveTo(x, y); g.lineTo(x, y - 9); g.stroke();
+    }
+    for (let i = 0; i < 70 * fw * (WORLD_H / 640); i++) {
+      const x = fa + 10 + rnd() * (fb - fa - 20), y = rnd() * WORLD_H;
+      if (Math.abs(y - pathY(x)) < 45) continue;
+      g.fillStyle = flowerCols[Math.floor(rnd() * flowerCols.length)];
+      for (let k = 0; k < 5; k++) {
+        const an = k * Math.PI * 2 / 5;
+        g.beginPath(); g.arc(x + Math.cos(an) * 3.5, y + Math.sin(an) * 3.5, 2.6, 0, Math.PI * 2); g.fill();
+      }
+      g.fillStyle = '#ffb300'; g.beginPath(); g.arc(x, y, 2, 0, Math.PI * 2); g.fill();
+    }
   }
   // Burghof
   g.fillStyle = '#e2cf9c';
-  g.fillRect(0, 0, CASTLE_COLS * T, WORLD_H);
-  for (let i = 0; i < 300; i++) {
+  g.fillRect(x0, 0, x1 - x0, WORLD_H);
+  for (let i = 0; i < 300 * (ROWS / 10); i++) {
     g.fillStyle = rnd() < 0.5 ? '#d4bf88' : '#ead9aa';
     g.beginPath();
-    g.ellipse(rnd() * CASTLE_COLS * T, rnd() * WORLD_H, 6 + rnd() * 10, 4 + rnd() * 6, rnd() * 3, 0, Math.PI * 2);
+    g.ellipse(x0 + rnd() * (x1 - x0), rnd() * WORLD_H, 6 + rnd() * 10, 4 + rnd() * 6, rnd() * 3, 0, Math.PI * 2);
     g.fill();
   }
   g.strokeStyle = 'rgba(120, 90, 40, 0.18)';
   g.lineWidth = 2;
-  for (let cc = 0; cc < CASTLE_COLS; cc++) for (let r = 0; r < ROWS; r++) g.strokeRect(cc * T + 1, r * T + 1, T - 2, T - 2);
+  for (let cc = CASTLE_C0; cc < CASTLE_C1; cc++) for (let r = 0; r < ROWS; r++) g.strokeRect(cc * T + 1, r * T + 1, T - 2, T - 2);
   g.strokeStyle = 'rgba(110, 70, 30, 0.55)';
   g.lineWidth = 4;
   g.setLineDash([14, 10]);
-  g.beginPath(); g.moveTo(CASTLE_COLS * T, 0); g.lineTo(CASTLE_COLS * T, WORLD_H); g.stroke();
+  g.beginPath();
+  if (x0 > 0) { g.moveTo(x0, 0); g.lineTo(x0, WORLD_H); }
+  g.moveTo(x1, 0); g.lineTo(x1, WORLD_H);
+  g.stroke();
   g.setLineDash([]);
   bgCanvas = c;
 }
@@ -1671,7 +1709,7 @@ function drawPlayer(p) {
   if (showSelection(p)) drawSelection(p, top);
 }
 function showSelection(p) {
-  return p.ko <= 0 && (game.state === 'build' || p.x < CASTLE_COLS * T);
+  return p.ko <= 0 && (game.state === 'build' || inCastleX(p.x));
 }
 function drawSelection(p, top) {
   const item = ITEMS[p.sel];
@@ -2037,6 +2075,13 @@ function drawMagnetStar(x, y, r, rot, active) {
   ctx.restore();
 }
 function drawRopestar(x, y, s) {
+  if (s && s.dir < 0) {   // gespiegelt: schießt nach links
+    ctx.save(); ctx.translate(2 * x + 64, 0); ctx.scale(-1, 1);
+    drawRopestarInner(x, y, s);
+    ctx.restore();
+  } else drawRopestarInner(x, y, s);
+}
+function drawRopestarInner(x, y, s) {
   const t = game ? game.t : 0;
   const sh = s ? s.shot : null;
   const ext = sh ? sh.ext : 0;
@@ -2259,7 +2304,7 @@ function drawFloaters(screen) {
   for (const f of game.floaters) {
     if (!!f.screen !== screen) continue;
     ctx.globalAlpha = Math.min(1, f.t * 2);
-    txt(f.text, f.x, f.y, f.size, f.color);
+    txt(f.text, f.x, f.y, screen ? f.size : f.size / Math.max(VIEW, 0.8), f.color);
   }
   ctx.globalAlpha = 1;
 }
@@ -2267,10 +2312,13 @@ function drawFloaters(screen) {
 function drawWorld() {
   ctx.save();
   ctx.translate(0, TOP);
+  ctx.beginPath(); ctx.rect(0, 0, W, H - TOP); ctx.clip();
+  ctx.scale(VIEW, VIEW);   // in der Mitte-Spielart ist das Feld größer und wird kleiner gezeichnet
+  if (!bgCanvas) makeBackground();
   ctx.drawImage(bgCanvas, 0, 0);
   if (game.state === 'build') {
     ctx.fillStyle = `rgba(255,255,255,${0.06 + 0.04 * Math.sin(game.t * 3)})`;
-    ctx.fillRect(0, 0, CASTLE_COLS * T, WORLD_H);
+    ctx.fillRect(CASTLE_C0 * T, 0, (CASTLE_C1 - CASTLE_C0) * T, WORLD_H);
   }
   // Bauvorschau
   if (game.state === 'build' || game.state === 'wave') {
@@ -2561,15 +2609,18 @@ function drawTitle(t) {
   drawKeyCard(40, 270, 'Ritter Blau', '#3a7bd5', ['W A S D', 'Leertaste', 'E'], ['laufen', 'Schwert', 'bauen']);
   if (titlePlayers === 2) drawKeyCard(W - 300, 270, 'Ritter Grün', '#3cb04a', ['Pfeiltasten', 'Enter', 'Shift rechts'], ['laufen', 'Schwert', 'bauen']);
 
-  ctx.fillStyle = 'rgba(43,29,18,0.75)'; rr(W / 2 - 300, 582, 600, 130, 20); ctx.fill();
-  txt('1 = ein Ritter      2 = zwei Ritter', W / 2, 606, 22, '#fff3c4', 'center', null);
+  ctx.fillStyle = 'rgba(43,29,18,0.75)'; rr(W / 2 - 330, 548, 660, 166, 20); ctx.fill();
+  txt('1 = ein Ritter      2 = zwei Ritter', W / 2, 572, 22, '#fff3c4', 'center', null);
   ctx.fillStyle = 'rgba(255,255,255,0.15)';
   const sx = titlePlayers === 1 ? W / 2 - 172 : W / 2 + 4;
-  rr(sx, 590, 170, 32, 10); ctx.fill();
-  txt('L = unendlich Leben:', W / 2 + 40, 642, 22, '#fff3c4', 'right', null);
-  ctx.fillStyle = titleInfinite ? '#3cb04a' : '#8a5a2b'; rr(W / 2 + 52, 628, 90, 28, 10); ctx.fill();
-  txt(titleInfinite ? 'AN ∞' : 'AUS', W / 2 + 97, 642, 18, '#fff', 'center', null);
-  if (Math.floor(t * 2) % 2 === 0) txt('Leertaste oder Enter = Los geht\'s!', W / 2, 684, 28, '#ffd23f');
+  rr(sx, 556, 170, 32, 10); ctx.fill();
+  txt('L = unendlich Leben:', W / 2 + 40, 606, 22, '#fff3c4', 'right', null);
+  ctx.fillStyle = titleInfinite ? '#3cb04a' : '#8a5a2b'; rr(W / 2 + 52, 592, 90, 28, 10); ctx.fill();
+  txt(titleInfinite ? 'AN ∞' : 'AUS', W / 2 + 97, 606, 18, '#fff', 'center', null);
+  txt('4 = Burg in der Mitte (Angriff von 2 Seiten):', W / 2 + 160, 640, 20, '#fff3c4', 'right', null);
+  ctx.fillStyle = titleMid ? '#d64545' : '#8a5a2b'; rr(W / 2 + 172, 626, 120, 28, 10); ctx.fill();
+  txt(titleMid ? 'AN – schwer!' : 'AUS', W / 2 + 232, 640, 17, '#fff', 'center', null);
+  if (Math.floor(t * 2) % 2 === 0) txt('Leertaste oder Enter = Los geht\'s!', W / 2, 688, 28, '#ffd23f');
   txt(muted ? 'M = Ton an' : 'M = Ton aus', W - 20, H - 16, 14, '#fff', 'right');
   txt('Tipp: Erst einmal ins Bild klicken, dann gehen die Tasten.', 20, H - 16, 14, '#fff', 'left');
 }
@@ -2602,8 +2653,9 @@ function frame(now) {
     if (justPressed.has('Digit1') || justPressed.has('Numpad1')) { titlePlayers = 1; SFX.tick(); }
     if (justPressed.has('Digit2') || justPressed.has('Numpad2')) { titlePlayers = 2; SFX.tick(); }
     if (justPressed.has('KeyL') || justPressed.has('Digit3') || justPressed.has('Numpad3')) { titleInfinite = !titleInfinite; SFX.tick(); }
+    if (justPressed.has('Digit4') || justPressed.has('Numpad4')) { titleMid = !titleMid; SFX.tick(); }
     if (justPressed.has('Space') || justPressed.has('Enter') || justPressed.has('NumpadEnter')) {
-      newGame(titlePlayers, titleInfinite);
+      newGame(titlePlayers, titleInfinite, titleMid);
       game.single = titlePlayers === 1;
       mode = 'play';
       SFX.bell();

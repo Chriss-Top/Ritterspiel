@@ -25,6 +25,10 @@ Mit `L` im Startbild schaltet ihr **unendlich Leben** an oder aus.
 
 ## So wird gespielt
 
+**Schwere Stufe: Burg in der Mitte.** Drückt auf dem Titelbild die **4**. Dann steht eure Burg in der Mitte
+eines größeren Spielfelds (alles wird etwas kleiner gezeichnet), und die Angreifer kommen **von links und von rechts**.
+Es kommen auch ein paar mehr Angreifer, dafür habt ihr zum Start mehr Bausteine. Seilsterne schießen immer von der Burg weg nach außen.
+
 1. **Bauzeit:** Stellt euch auf ein Feld im Burghof (helle Fläche) und drückt
    *Bauen*. Mit der Schwert-Taste wechselt ihr zwischen den Bauteilen (Mauer, Turm, Gitter, Katapultmauer, Fahne, Katapult, ...).
    Wenn alles steht, geht zur **Glocke** und drückt die Schwert-Taste.
