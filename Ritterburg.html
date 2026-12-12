@@ -58,15 +58,16 @@ const inCastleX = (x) => x >= CASTLE_C0 * T && x < CASTLE_C1 * T;
 const onField = (x, m = 10) => x > m && x < WORLD_W - m;   // noch im Bild?
 const FONT = '"Trebuchet MS", "Comic Sans MS", "Segoe UI", sans-serif';
 
-const ITEMS = ['wall', 'tower', 'gate', 'catwall', 'flag', 'catapult', 'crossbow', 'moat', 'bridge', 'trap', 'wobble', 'ropestar'];
-const ITEM_NAME = { wall: 'Mauer', tower: 'Turm', gate: 'Gitter', catwall: 'Katapultmauer', flag: 'Fahne', catapult: 'Katapult', crossbow: 'Armbrust', moat: 'Wassergraben',
+const ITEMS = ['wall', 'tower', 'gate', 'catwall', 'flag', 'net', 'catapult', 'dblcat', 'crossbow', 'moat', 'bridge', 'trap', 'wobble', 'ropestar'];
+const ITEM_NAME = { wall: 'Mauer', tower: 'Turm', gate: 'Gitter', catwall: 'Katapultmauer', flag: 'Fahne', net: 'Netz', catapult: 'Katapult', dblcat: 'Doppelkatapult', crossbow: 'Armbrust', moat: 'Wassergraben',
   bridge: 'Zugbrücke', trap: 'Falle', wobble: 'Wackelschwert', ropestar: 'Seilstern' };
-const ITEM_HP = { wall: 10, tower: 20, gate: 16, catwall: 12, flag: 0, catapult: 6, crossbow: 6, moat: 1, bridge: 10, trap: 3, wobble: 8, ropestar: 8 };
+const ITEM_HP = { wall: 10, tower: 20, gate: 16, catwall: 12, flag: 0, net: 0, catapult: 6, dblcat: 8, crossbow: 6, moat: 1, bridge: 10, trap: 3, wobble: 8, ropestar: 8 };
 // Was darf wohin? Fallen nur draußen auf die Wiese, Wackelschwerter überall, der Rest in den Burghof.
 const FIELD_ITEMS = new Set(['trap', 'wobble', 'ropestar']);
 const FLAG_ON = new Set(['wall', 'tower', 'gate', 'catwall']);   // hier kann man Fahnen einhämmern
+const NET_ON = new Set(['wall', 'tower', 'catwall']);   // hier kann man ein Netz aufhängen
 const FLAG_COLORS = ['#d64545', '#3a7bd5', '#ffd23f', '#3cb04a', '#9b59b6', '#ff8c2b'];
-const CASTLE_ITEMS = new Set(['wall', 'tower', 'gate', 'catwall', 'catapult', 'crossbow', 'moat', 'bridge', 'wobble', 'ropestar']);
+const CASTLE_ITEMS = new Set(['wall', 'tower', 'gate', 'catwall', 'catapult', 'dblcat', 'crossbow', 'moat', 'bridge', 'wobble', 'ropestar']);
 const STAR_RANGE = 380;   // so weit fliegt der Seilstern
 const MAX_ALLIES = 8;
 
@@ -260,7 +261,7 @@ function newGame(n, infinite = false, mid = false) {
     state: 'build', waveIdx: 0, coins: 0,
     flagN: 0,
     mid, sideFlip: 1,
-    inv: { wall: mid ? 32 : 20, tower: 1, gate: 1, catwall: 1, flag: 3, catapult: 1, crossbow: 1, moat: 6, bridge: 1, trap: 2, wobble: 1, ropestar: 1 },
+    inv: { wall: mid ? 32 : 20, tower: 1, gate: 1, catwall: 1, flag: 3, net: 2, catapult: 1, dblcat: mid ? 1 : 0, crossbow: 1, moat: 6, bridge: 1, trap: 2, wobble: 1, ropestar: 1 },
     allies: [],
     grid, keep, structs: [keep], players,
     enemies: [], shots: [], bags: [], swords: [], horses: [], parts: [], floaters: [],
@@ -296,7 +297,7 @@ function structCenter(s) {
 function placeStruct(type, c, r) {
   const s = { type, c, r, w: 1, h: 1, hp: ITEM_HP[type], max: ITEM_HP[type],
     cd: type === 'catapult' ? 1.5 : type === 'catwall' ? 0 : 0.5, anim: 0, hurt: 0, angle: 0, pop: 0.3,
-    prog: 0, target: 0, crank: 0, flag: null, flagT: 0,
+    prog: 0, target: 0, crank: 0, flag: null, flagT: 0, net: false, animL: 0, animR: 0,
     dir: MID && (c + 0.5) * T < WORLD_W / 2 ? -1 : 1 };   // dir: in welche Richtung der Seilstern schießt    // prog/target/crank: nur für die Zugbrücke (0 = unten, 1 = oben)
   game.grid[c][r] = s;
   game.structs.push(s);
@@ -375,6 +376,16 @@ function flagTarget(p, any = false) {
   let best = null, bd = 44;
   for (const s of game.structs) {
     if (!FLAG_ON.has(s.type) || (s.flag && !any)) continue;
+    const nx = clamp(p.x, s.c * T, s.c * T + T), ny = clamp(p.y, s.r * T, s.r * T + T);
+    const d = Math.hypot(p.x - nx, p.y - ny);
+    if (d < bd) { bd = d; best = s; }
+  }
+  return best;
+}
+function netTarget(p, any = false) {
+  let best = null, bd = 44;
+  for (const s of game.structs) {
+    if (!NET_ON.has(s.type) || (s.net && !any)) continue;
     const nx = clamp(p.x, s.c * T, s.c * T + T), ny = clamp(p.y, s.r * T, s.r * T + T);
     const d = Math.hypot(p.x - nx, p.y - ny);
     if (d < bd) { bd = d; best = s; }
@@ -568,6 +579,34 @@ function fireCatapult(s, target) {
   const d = Math.hypot(tx - c.x, ty - c.y);
   game.shots.push({ kind: 'boulder', sx: c.x, sy: c.y, tx, ty, t: 0, dur: 0.6 + d / 900, peak: 80 + d * 0.25 });
   SFX.catapult();
+}
+
+// Doppelkatapult: je eine Kugel nach links und nach rechts
+function nearestOnSide(x, y, range, side) {
+  let best = null, bd = range;
+  for (const e of game.enemies) {
+    if (e.flee || e.fall > 0 || !onField(e.x, -10) || (e.x - x) * side <= 0) continue;
+    const d = Math.hypot(e.x - x, e.y - y);
+    if (d < bd) { bd = d; best = e; }
+  }
+  return best;
+}
+function fireDouble(s) {
+  const c = structCenter(s);
+  let fired = false;
+  for (const side of [-1, 1]) {
+    const target = nearestOnSide(c.x, c.y, 1100, side);
+    if (!target) continue;
+    const lead = target.speed * 0.9 * (target.side || 1);
+    const tx = target.x - lead, ty = target.y;
+    const sx = c.x + side * 18;
+    const d = Math.hypot(tx - sx, ty - c.y);
+    game.shots.push({ kind: 'boulder', sx, sy: c.y, tx, ty, t: 0, dur: 0.6 + d / 900, peak: 80 + d * 0.25 });
+    if (side < 0) s.animL = 0.5; else s.animR = 0.5;
+    fired = true;
+  }
+  if (fired) { s.cd = 4.5; SFX.catapult(); }
+  return fired;
 }
 
 // ---------- Übergelaufene Ritter (Helfer) ----------
@@ -790,6 +829,8 @@ function update(dt) {
   for (const s of game.structs) {
     s.hurt = Math.max(0, s.hurt - dt);
     s.anim = Math.max(0, s.anim - dt);
+    if (s.animL) s.animL = Math.max(0, s.animL - dt);
+    if (s.animR) s.animR = Math.max(0, s.animR - dt);
     if (s.pop) s.pop = Math.max(0, s.pop - dt);
   }
 
@@ -812,6 +853,7 @@ function update(dt) {
       if ((before === 0 && s.prog > 0) || (before > 0 && s.prog === 0)) { tone(220, 0.12, 'square', 0.05, 160); noise(0.08, 0.06, 2500); }
     }
     if (s.flag) s.flagT += dt;
+    if (s.netHit) s.netHit = Math.max(0, s.netHit - dt);
   }
   updateAllies(dt);
   updateRopestars(dt);
@@ -968,8 +1010,11 @@ function updatePlayer(p, dt) {
         floater(p.x, p.y - 118, ITEM_NAME[ITEMS[p.sel]], '#fff', false, 16);
       }
     } else if (game.state === 'wave') {
-      const cat = game.structs.find((s) => s.type === 'catapult' && dist(structCenter(s), p) < 62);
-      if (cat) {
+      const cat = game.structs.find((s) => (s.type === 'catapult' || s.type === 'dblcat') && dist(structCenter(s), p) < 62);
+      if (cat && cat.type === 'dblcat') {
+        if (cat.cd > 3.3) { if (p.msgCd <= 0) { floater(p.x, p.y - 80, 'Lädt noch...'); p.msgCd = 0.6; } }
+        else if (!fireDouble(cat) && p.msgCd <= 0) { floater(p.x, p.y - 80, 'Keine Feinde da!'); p.msgCd = 1; }
+      } else if (cat) {
         const target = nearestEnemy(cat.c * T + 32, cat.r * T + 32, 1300);
         if (!target) { if (p.msgCd <= 0) { floater(p.x, p.y - 80, 'Keine Feinde da!'); p.msgCd = 1; } }
         else if (cat.cd > 3.3) { if (p.msgCd <= 0) { floater(p.x, p.y - 80, 'Lädt noch...'); p.msgCd = 0.6; } }
@@ -981,7 +1026,25 @@ function updatePlayer(p, dt) {
   }
 
   // Bautaste
-  if (wasPressed(k.build) && ITEMS[p.sel] === 'flag') {
+  if (wasPressed(k.build) && ITEMS[p.sel] === 'net') {
+    const ns = netTarget(p);
+    if (ns && game.inv.net > 0) {
+      game.inv.net--;
+      ns.net = true; ns.netHit = 0.4;
+      p.swing = 0.25; p.buildCd = 0.3;
+      SFX.build();
+      tone(500, 0.12, 'triangle', 0.08, 800, 0.1);
+      burst(ns.c * T + 32, ns.r * T + 20, '#d6b46e', 12, 120, 'dot', 4);
+      floater(ns.c * T + 32, ns.r * T - 30, 'Netz gespannt!', '#fff', false, 20);
+    } else {
+      const rep = findRepair(p);
+      if (rep) repair(p, rep);
+      else if (p.msgCd <= 0) {
+        floater(p.x, p.y - 85, ns ? 'Keine Netze mehr! (Markt)' : netTarget(p, true) ? 'Hier hängt schon ein Netz!' : 'Stell dich an eine Mauer oder einen Turm!', '#ffb3b3', false, 18);
+        SFX.no(); p.msgCd = 0.8;
+      }
+    }
+  } else if (wasPressed(k.build) && ITEMS[p.sel] === 'flag') {
     const fs = flagTarget(p);
     if (fs && game.inv.flag > 0) hammerFlag(p, fs);
     else {
@@ -1201,6 +1264,11 @@ function updateTowers(dt) {
       }
       continue;
     }
+    if (s.type === 'dblcat') {
+      s.cd -= dt;
+      if (s.cd <= 0 && !fireDouble(s)) s.cd = 0.5;
+      continue;
+    }
     if (s.type === 'catapult') {
       s.cd -= dt;
       if (s.cd <= 0) {
@@ -1262,7 +1330,15 @@ function updateShots(dt) {
       }
       if (!s.dead) {
         const st = structureHit(s.x, s.y, 3, true);   // durchs Gitter fliegen Pfeile einfach durch
-        if (st) { damageStruct(st, s.dmg); s.dead = true; }
+        if (st && st.net) {   // BOING! Das Netz schießt den Pfeil zurück
+          s.kind = 'bolt';
+          s.vx = -s.vx * 1.4; s.vy = -s.vy * 1.4 + rand(-40, 40);
+          s.x += s.vx * 0.03; s.y += s.vy * 0.03;
+          s.life = 1.5;
+          st.netHit = 0.4;
+          tone(220, 0.18, 'sine', 0.12, 660);
+          if (Math.random() < 0.6) floater(s.x, s.y - 40, 'Boing!', '#fff', false, 18);
+        } else if (st) { damageStruct(st, s.dmg); s.dead = true; }
       }
     }
   }
@@ -1293,8 +1369,12 @@ const SHOP = [
     apply: () => { game.inv.catwall++; return '+1 Katapultmauer'; } },
   { id: 'flag', name: '3 Fahnen', price: () => 5,
     apply: () => { game.inv.flag += 3; return '+3 Fahnen'; } },
+  { id: 'net', name: '2 Netze', price: () => 6,
+    apply: () => { game.inv.net += 2; return '+2 Netze'; } },
   { id: 'catapult', name: 'Katapult', price: () => 15,
     apply: () => { game.inv.catapult++; return '+1 Katapult'; } },
+  { id: 'dblcat', name: 'Doppelkatapult', price: () => 22,
+    apply: () => { game.inv.dblcat++; return '+1 Doppelkatapult'; } },
   { id: 'crossbow', name: 'Armbrust', price: () => 10,
     apply: () => { game.inv.crossbow++; return '+1 Armbrust'; } },
   { id: 'moat', name: '4x Wassergraben', price: () => 6,
@@ -1311,7 +1391,7 @@ const SHOP = [
     apply: () => { game.keep.hp = Math.min(game.keep.max, game.keep.hp + 10); return '+10 Herzen'; } },
   { id: 'go', name: 'Weiter!' },
 ];
-const CARD = { w: 196, h: 152, gap: 12, x0: (W - (6 * 196 + 5 * 12)) / 2, y0: 172, cols: 6 };
+const CARD = { w: 168, h: 152, gap: 10, x0: (W - (7 * 168 + 6 * 10)) / 2, y0: 172, cols: 7 };
 function cardPos(i) {
   return { x: CARD.x0 + (i % CARD.cols) * (CARD.w + CARD.gap), y: CARD.y0 + Math.floor(i / CARD.cols) * (CARD.h + CARD.gap) };
 }
@@ -1825,6 +1905,55 @@ function drawCatapult(x, y, s) {
   circle(x + 15, y + 52, 3); ctx.fill(); circle(x + 49, y + 52, 3); ctx.fill();
   if (s && s.hurt > 0) { ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.fillRect(x + 4, y + 18, 56, 44); }
 }
+function drawDblArm(anim, hasStone) {
+  const rest = -2.75, fired = -1.15;
+  const p = anim / 0.5;
+  const ang = rest + (fired - rest) * (p > 0.8 ? (1 - p) * 5 : p / 0.8);
+  ctx.save();
+  ctx.rotate(ang);
+  ctx.fillStyle = '#8a5a2b'; ctx.fillRect(-4, -3, 30, 6);
+  ctx.fillStyle = '#5b3a1a'; ell(27, -3, 7, 4.5); ctx.fill();
+  if (hasStone) { ctx.fillStyle = '#8d8d8d'; circle(27, -6.5, 5.5); ctx.fill(); }
+  ctx.restore();
+}
+function drawDoubleCatapult(x, y, s) {
+  ctx.fillStyle = 'rgba(0,0,0,0.2)'; ell(x + 32, y + 60, 31, 6); ctx.fill();
+  ctx.fillStyle = '#9b6b3a'; rr(x + 2, y + 40, 60, 10, 3); ctx.fill();
+  ctx.strokeStyle = '#7a4f27'; ctx.lineWidth = 5; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(x + 18, y + 44); ctx.lineTo(x + 32, y + 18); ctx.lineTo(x + 46, y + 44); ctx.stroke();
+  const ready = !s || s.cd <= 3.3;
+  // Arm nach rechts
+  ctx.save(); ctx.translate(x + 34, y + 22); drawDblArm(s ? s.animR : 0, ready); ctx.restore();
+  // Arm nach links (gespiegelt)
+  ctx.save(); ctx.translate(x + 30, y + 22); ctx.scale(-1, 1); drawDblArm(s ? s.animL : 0, ready); ctx.restore();
+  ctx.fillStyle = '#ffd23f'; circle(x + 32, y + 20, 3); ctx.fill();
+  // Pfeile links/rechts auf dem Sockel
+  ctx.fillStyle = '#ffe9a8';
+  ctx.beginPath(); ctx.moveTo(x + 6, y + 45); ctx.lineTo(x + 12, y + 41.5); ctx.lineTo(x + 12, y + 48.5); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(x + 58, y + 45); ctx.lineTo(x + 52, y + 41.5); ctx.lineTo(x + 52, y + 48.5); ctx.fill();
+  ctx.fillStyle = '#5b3a1a';
+  for (const wx of [10, 26, 38, 54]) { circle(x + wx, y + 54, 6); ctx.fill(); }
+  ctx.fillStyle = '#c99a5b';
+  for (const wx of [10, 26, 38, 54]) { circle(x + wx, y + 54, 2); ctx.fill(); }
+  if (s && s.hurt > 0) { ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.fillRect(x + 2, y + 16, 60, 46); }
+}
+function drawNet(x, y, s) {
+  const top = s.type === 'tower' ? y - 44 : y - 2, bot = y + 60;
+  ctx.save();
+  ctx.beginPath(); ctx.rect(x + 3, top, 58, bot - top); ctx.clip();
+  ctx.strokeStyle = 'rgba(214,180,110,0.95)'; ctx.lineWidth = 2;
+  ctx.beginPath();
+  for (let k = -80; k < 80; k += 12) { ctx.moveTo(x + k, top); ctx.lineTo(x + k + (bot - top), bot); ctx.moveTo(x + 64 - k, top); ctx.lineTo(x + 64 - k - (bot - top), bot); }
+  ctx.stroke();
+  ctx.restore();
+  ctx.strokeStyle = '#8a5a2b'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(x + 3, top); ctx.lineTo(x + 61, top); ctx.stroke();
+  ctx.fillStyle = '#8a5a2b'; circle(x + 4, top, 3.5); ctx.fill(); circle(x + 60, top, 3.5); ctx.fill();
+  if (s.netHit > 0) {   // wackelt nach einem Treffer
+    ctx.strokeStyle = `rgba(255,255,255,${s.netHit * 2})`; ctx.lineWidth = 3;
+    ctx.strokeRect(x + 3, top, 58, bot - top);
+  }
+}
 function drawCrossbowTower(x, y, s) {
   ctx.fillStyle = 'rgba(0,0,0,0.2)'; ell(x + 32, y + 60, 26, 6); ctx.fill();
   ctx.strokeStyle = '#7a4f27'; ctx.lineWidth = 6; ctx.lineCap = 'round';
@@ -1854,6 +1983,8 @@ function drawItemIcon(item, x, y) {
     drawFlag(x + 28, y + 52, y + 2, '#d64545', 1, 0.6);
   }
   else if (item === 'catapult') drawCatapult(x, y, null);
+  else if (item === 'dblcat') drawDoubleCatapult(x, y, null);
+  else if (item === 'net') drawNet(x, y, { type: 'wall', netHit: 0 });
   else if (item === 'crossbow') drawCrossbowTower(x, y, null);
   else if (item === 'moat') drawMoat(x, y, null);
   else if (item === 'bridge') drawBridge(x, y, null);
@@ -2256,12 +2387,14 @@ function drawStruct(s) {
   else if (s.type === 'gate') drawGate(x, y, s);
   else if (s.type === 'catwall') drawCatwall(x, y, s);
   else if (s.type === 'catapult') drawCatapult(x, y, s);
+  else if (s.type === 'dblcat') drawDoubleCatapult(x, y, s);
   else if (s.type === 'crossbow') drawCrossbowTower(x, y, s);
   else if (s.type === 'moat') drawMoat(x, y, s);
   else if (s.type === 'bridge') drawBridge(x, y, s);
   else if (s.type === 'trap') drawTrap(x, y, s);
   else if (s.type === 'wobble') drawWobble(x, y, s);
   else drawRopestar(x, y, s);
+  if (s.net) drawNet(x, y, s);
   if (s.flag) { const f = flagPole(s); drawFlag(f.x, f.base, f.top, s.flag, s.flagT * 1.5, game.t + s.c * 0.7 + s.r * 0.3); }
   ctx.restore();
 }
@@ -2347,6 +2480,17 @@ function drawWorld() {
       if (p.ko > 0) continue;
       const c = Math.floor(p.x / T), r = Math.floor(p.y / T);
       const item = ITEMS[p.sel];
+      if (item === 'net') {
+        const ns = netTarget(p);
+        if (!ns) continue;
+        ctx.globalAlpha = game.inv.net > 0 ? 0.5 : 0.2;
+        drawNet(ns.c * T, ns.r * T, { type: ns.type, netHit: 0 });
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = p.color; ctx.lineWidth = 3; ctx.setLineDash([8, 6]);
+        ctx.strokeRect(ns.c * T + 3, ns.r * T + 3, T - 6, T - 6);
+        ctx.setLineDash([]);
+        continue;
+      }
       if (item === 'flag') {
         const fs = flagTarget(p);
         if (!fs) continue;
@@ -2423,11 +2567,11 @@ function drawHUD() {
 
   // Vorrat
   ITEMS.forEach((item, i) => {
-    const x = 582 + i * 38;
-    ctx.fillStyle = 'rgba(0,0,0,0.25)'; rr(x, 6, 35, 68, 8); ctx.fill();
-    ctx.save(); ctx.beginPath(); ctx.rect(x, 6, 35, 50); ctx.clip();
-    ctx.translate(x + 2, 17); ctx.scale(0.48, 0.48); drawItemIcon(item, 0, 4); ctx.restore();
-    txt(`${game.inv[item]}`, x + 17.5, 63, 16, game.inv[item] > 0 ? '#fff' : '#ff9a9a');
+    const x = 581 + i * 33;
+    ctx.fillStyle = 'rgba(0,0,0,0.25)'; rr(x, 6, 31, 68, 7); ctx.fill();
+    ctx.save(); ctx.beginPath(); ctx.rect(x, 6, 31, 50); ctx.clip();
+    ctx.translate(x + 2, 19); ctx.scale(0.42, 0.42); drawItemIcon(item, 0, 4); ctx.restore();
+    txt(`${game.inv[item]}`, x + 15.5, 63, 15, game.inv[item] > 0 ? '#fff' : '#ff9a9a');
   });
 
   // Welle
@@ -2507,7 +2651,7 @@ function drawMarket() {
     rr(x, y, CARD.w, CARD.h, 16); ctx.fill();
     ctx.strokeStyle = '#8a5a2b'; ctx.lineWidth = 4; ctx.stroke();
     ctx.save(); ctx.translate(x + CARD.w / 2, y + 56); ctx.scale(0.62, 0.62); drawShopIcon(item.id, 0, 0); ctx.restore();
-    txt(item.name, x + CARD.w / 2, y + 100, 18, '#2b1d12', 'center', null);
+    txt(item.name, x + CARD.w / 2, y + 100, 16, '#2b1d12', 'center', null);
     if (item.id === 'go') {
       game.players.forEach((p, j) => {
         const px = x + CARD.w / 2 + (game.players.length > 1 ? (j ? 48 : -48) : 0);
@@ -2565,6 +2709,13 @@ function drawShopIcon(id, cx, cy) {
     drawFlag(-50, 50, -40, '#d64545', 1, t);
     drawFlag(-10, 50, -55, '#3a7bd5', 1, t + 1);
     drawFlag(30, 50, -40, '#ffd23f', 1, t + 2);
+  } else if (id === 'dblcat') {
+    ctx.save(); ctx.scale(1.4, 1.4); drawDoubleCatapult(-32, -40, null); ctx.restore();
+  } else if (id === 'net') {
+    ctx.save(); ctx.scale(1.2, 1.2);
+    drawWall(-64, -36, null); drawNet(-64, -36, { type: 'wall', netHit: 0 });
+    drawWall(0, -36, null); drawNet(0, -36, { type: 'wall', netHit: 0 });
+    ctx.restore();
   } else if (id === 'catapult') {
     ctx.save(); ctx.scale(1.4, 1.4); drawCatapult(-32, -40, null); ctx.restore();
   } else if (id === 'crossbow') {

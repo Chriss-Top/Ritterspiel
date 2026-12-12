@@ -52,6 +52,10 @@ Es kommen auch ein paar mehr Angreifer, dafür habt ihr zum Start mehr Bausteine
      Für Angreifer bleibt es zu, aber Pfeile fliegen einfach hindurch.
    - **Fahnen**: Wählt die Fahne aus, stellt euch an eine Mauer, einen Turm oder ein Gitter und drückt *Bauen*.
      Tock-tock-tock, die Fahne ist eingehämmert! Jede Fahne macht den Block um 5 stärker. Es gibt viele bunte Farben.
+   - **Doppelkatapult** (im Burghof): zwei Wurfarme auf einem Wagen. Es schießt ganz von allein gleichzeitig
+     eine Kugel nach links und eine nach rechts, perfekt für die Burg in der Mitte. Davorstellen und Schwert-Taste geht auch.
+   - **Netz**: Wählt das Netz aus, stellt euch an eine Mauer (oder einen Turm, eine Katapultmauer) und drückt *Bauen*.
+     Pfeile der Angreifer prallen dann am Netz ab, BOING, und fliegen zurück zu den Angreifern!
    - **Wassergraben** (im Burghof): Angreifer müssen langsam hindurchschwimmen.
    - **Zugbrücke** (im Burghof, liegt über Wasser): Davorstellen und Schwert-Taste drücken = hoch- oder runterkurbeln.
      Unten kann man darüberlaufen, oben ist sie eine feste Sperre.
@@ -75,7 +79,7 @@ Es kommen auch ein paar mehr Angreifer, dafür habt ihr zum Start mehr Bausteine
    Im Markt könnt ihr euch selbst einen Geparden kaufen, oder ihr klaut einen mit dem Seilstern.
 7. **Geldsäcke** einsammeln, die im Burghof auftauchen oder die fliehende Ritter fallen lassen.
 8. **Markt** nach jeder Welle: bessere Schwerter und Schilder, ein Pferd oder einen Geparden,
-   neue Bausteine, Türme, Gitter, Katapultmauern, Fahnen, Katapulte, Armbrüste, Wassergraben, Zugbrücken, Fallen, Wackelschwerter, Seilsterne oder Burg heilen.
+   neue Bausteine, Türme, Gitter, Katapultmauern, Fahnen, Netze, Katapulte, Doppelkatapulte, Armbrüste, Wassergraben, Zugbrücken, Fallen, Wackelschwerter, Seilsterne oder Burg heilen.
 
 Wer alle 5 Wellen übersteht (am Ende kommt der Schwarze Ritter!), hat gewonnen.
 
