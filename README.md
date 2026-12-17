@@ -56,6 +56,10 @@ Es kommen auch ein paar mehr Angreifer, dafür habt ihr zum Start mehr Bausteine
      eine Kugel nach links und eine nach rechts, perfekt für die Burg in der Mitte. Davorstellen und Schwert-Taste geht auch.
    - **Netz**: Wählt das Netz aus, stellt euch an eine Mauer (oder einen Turm, eine Katapultmauer) und drückt *Bauen*.
      Pfeile der Angreifer prallen dann am Netz ab, BOING, und fliegen zurück zu den Angreifern!
+   - **Steinschleuder** (im Burghof, gibt es erst im **Level vom Schwarzen Ritter**, Welle 5: eine geschenkt, weitere im Markt):
+     eine große Astgabel mit Gummiband. Sie schleudert ganz von allein einen großen Stein. Wenn er auf dem Boden aufschlägt,
+     spritzen ganz viele kleine Steine heraus, und jeder Angreifer, der getroffen wird, rennt sofort weg.
+     Nur der Schwarze Ritter muss **zweimal** von den Steinen getroffen werden.
    - **Wassergraben** (im Burghof): Angreifer müssen langsam hindurchschwimmen.
    - **Zugbrücke** (im Burghof, liegt über Wasser): Davorstellen und Schwert-Taste drücken = hoch- oder runterkurbeln.
      Unten kann man darüberlaufen, oben ist sie eine feste Sperre.
@@ -74,7 +78,7 @@ Es kommen auch ein paar mehr Angreifer, dafür habt ihr zum Start mehr Bausteine
      Dem Schwarzen Ritter klaut er Holzschwert und Rüstung, dann haut er nur noch ganz schwach.
      Trefft ihr ihn ein **zweites Mal**, ist sogar sein Unterhemd weg: Dann flüchtet er schnell in einer Holztonne nach Hause!
 5. **Schwarzer-Ritter-Knopf:** Oben rechts im Bild ist ein Knopf (oder Taste **B**).
-   Damit kommt jederzeit sofort ein Schwarzer Ritter angestapft. In der Bauzeit geht damit gleich der Kampf los.
+   Damit kommt jederzeit sofort ein Schwarzer Ritter angestapft, so oft ihr wollt. In der Bauzeit geht damit gleich der Kampf los.
 6. **Geparden:** Manche Angreifer reiten auf Geparden. Die sind noch schneller als Pferde!
    Im Markt könnt ihr euch selbst einen Geparden kaufen, oder ihr klaut einen mit dem Seilstern.
 7. **Geldsäcke** einsammeln, die im Burghof auftauchen oder die fliehende Ritter fallen lassen.

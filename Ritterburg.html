@@ -58,18 +58,19 @@ const inCastleX = (x) => x >= CASTLE_C0 * T && x < CASTLE_C1 * T;
 const onField = (x, m = 10) => x > m && x < WORLD_W - m;   // noch im Bild?
 const FONT = '"Trebuchet MS", "Comic Sans MS", "Segoe UI", sans-serif';
 
-const ITEMS = ['wall', 'tower', 'gate', 'catwall', 'flag', 'net', 'catapult', 'dblcat', 'crossbow', 'moat', 'bridge', 'trap', 'wobble', 'ropestar'];
-const ITEM_NAME = { wall: 'Mauer', tower: 'Turm', gate: 'Gitter', catwall: 'Katapultmauer', flag: 'Fahne', net: 'Netz', catapult: 'Katapult', dblcat: 'Doppelkatapult', crossbow: 'Armbrust', moat: 'Wassergraben',
+const ITEMS = ['wall', 'tower', 'gate', 'catwall', 'flag', 'net', 'catapult', 'dblcat', 'sling', 'crossbow', 'moat', 'bridge', 'trap', 'wobble', 'ropestar'];
+const ITEM_NAME = { wall: 'Mauer', tower: 'Turm', gate: 'Gitter', catwall: 'Katapultmauer', flag: 'Fahne', net: 'Netz', catapult: 'Katapult', dblcat: 'Doppelkatapult', sling: 'Steinschleuder', crossbow: 'Armbrust', moat: 'Wassergraben',
   bridge: 'Zugbrücke', trap: 'Falle', wobble: 'Wackelschwert', ropestar: 'Seilstern' };
-const ITEM_HP = { wall: 10, tower: 20, gate: 16, catwall: 12, flag: 0, net: 0, catapult: 6, dblcat: 8, crossbow: 6, moat: 1, bridge: 10, trap: 3, wobble: 8, ropestar: 8 };
+const ITEM_HP = { wall: 10, tower: 20, gate: 16, catwall: 12, flag: 0, net: 0, catapult: 6, dblcat: 8, sling: 8, crossbow: 6, moat: 1, bridge: 10, trap: 3, wobble: 8, ropestar: 8 };
 // Was darf wohin? Fallen nur draußen auf die Wiese, Wackelschwerter überall, der Rest in den Burghof.
 const FIELD_ITEMS = new Set(['trap', 'wobble', 'ropestar']);
 const FLAG_ON = new Set(['wall', 'tower', 'gate', 'catwall']);   // hier kann man Fahnen einhämmern
 const NET_ON = new Set(['wall', 'tower', 'catwall']);   // hier kann man ein Netz aufhängen
 const FLAG_COLORS = ['#d64545', '#3a7bd5', '#ffd23f', '#3cb04a', '#9b59b6', '#ff8c2b'];
-const CASTLE_ITEMS = new Set(['wall', 'tower', 'gate', 'catwall', 'catapult', 'dblcat', 'crossbow', 'moat', 'bridge', 'wobble', 'ropestar']);
+const CASTLE_ITEMS = new Set(['wall', 'tower', 'gate', 'catwall', 'catapult', 'dblcat', 'sling', 'crossbow', 'moat', 'bridge', 'wobble', 'ropestar']);
 const STAR_RANGE = 380;   // so weit fliegt der Seilstern
 const MAX_ALLIES = 8;
+const SLING_WAVE = 4;    // ab dem Level vom Schwarzen Ritter (Welle 5) gibt es die Steinschleuder
 
 const SWORD_NAME = ['', 'Holzschwert', 'Eisenschwert', 'Goldschwert', 'Laserschwert'];
 const SWORD_DMG = [0, 1, 2, 3, 5];
@@ -259,9 +260,9 @@ function newGame(n, infinite = false, mid = false) {
   for (let i = 0; i < n; i++) players.push(makePlayer(i, n));
   game = {
     state: 'build', waveIdx: 0, coins: 0,
-    flagN: 0,
+    flagN: 0, throwN: 0, slingGift: false,
     mid, sideFlip: 1,
-    inv: { wall: mid ? 32 : 20, tower: 1, gate: 1, catwall: 1, flag: 3, net: 2, catapult: 1, dblcat: mid ? 1 : 0, crossbow: 1, moat: 6, bridge: 1, trap: 2, wobble: 1, ropestar: 1 },
+    inv: { wall: mid ? 32 : 20, tower: 1, gate: 1, catwall: 1, flag: 3, net: 2, catapult: 1, dblcat: mid ? 1 : 0, sling: 0, crossbow: 1, moat: 6, bridge: 1, trap: 2, wobble: 1, ropestar: 1 },
     allies: [],
     grid, keep, structs: [keep], players,
     enemies: [], shots: [], bags: [], swords: [], horses: [], parts: [], floaters: [],
@@ -439,11 +440,6 @@ function spawnBag(x, y) {
 // Knopf: Ein Schwarzer Ritter kommt sofort!
 function summonBoss() {
   if (game.state !== 'build' && game.state !== 'wave') return;
-  if (game.enemies.filter((e) => e.type === 'boss' && !e.flee).length >= 3) {
-    floater(BOSS_BTN.x + BOSS_BTN.w / 2, BOSS_BTN.y + 40, 'Schon genug Schwarze Ritter!', '#fff', false, 18);
-    SFX.no();
-    return;
-  }
   if (game.state === 'build') ringBell();
   spawnEnemy('boss');
   game.waveDone = false;
@@ -513,6 +509,12 @@ function startBuild() {
   game.state = 'build';
   game.stateT = 0;
   showBanner('Baut weiter!', 'Läutet die Glocke für die nächste Welle', 3);
+  if (game.waveIdx >= SLING_WAVE && !game.slingGift) {
+    game.slingGift = true;
+    game.inv.sling++;
+    showBanner('Neu: Steinschleuder!', 'Ein Geschenk für das Level vom Schwarzen Ritter', 4);
+    SFX.buy();
+  }
 }
 function gameOver() {
   if (game.state === 'over') return;
@@ -607,6 +609,55 @@ function fireDouble(s) {
   }
   if (fired) { s.cd = 4.5; SFX.catapult(); }
   return fired;
+}
+
+// Steinschleuder: ein großer Stein, der beim Aufprall in viele kleine Steine zerspringt
+function fireSling(s, target) {
+  const c = structCenter(s);
+  const lead = target.speed * 0.9 * (target.side || 1);
+  const tx = target.x - lead, ty = target.y;
+  const d = Math.hypot(tx - c.x, ty - c.y);
+  game.shots.push({ kind: 'boulder', big: true, id: ++game.throwN, sx: c.x, sy: c.y - 10, tx, ty, t: 0, dur: 0.7 + d / 850, peak: 110 + d * 0.28, h0: 40, dmg: 0, rad: 0 });
+  s.cd = 5;
+  s.anim = 0.5;
+  tone(180, 0.25, 'triangle', 0.1, 900);
+  noise(0.12, 0.12, 3000);
+}
+function shatterStone(x, y, id) {
+  SFX.boom();
+  burst(x, y, '#9aa1a9', 16, 220, 'dot', 7);
+  for (let i = 0; i < 22; i++) {
+    const a = (i / 22) * Math.PI * 2 + rand(-0.1, 0.1), sp = rand(260, 430);
+    game.shots.push({ kind: 'shard', id, x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * 0.7, h: 6, vh: rand(120, 260), life: 0.55 });
+  }
+  stoneHitArea(x, y, 40, id);
+}
+function stoneHitArea(x, y, rad, id) {
+  for (const e of game.enemies) {
+    if (e.flee || e.fall > 0) continue;
+    if (Math.hypot(e.x - x, e.y - y) > rad + e.r) continue;
+    stoneHit(e, id);
+  }
+}
+// Kleine Steine verjagen jeden Angreifer sofort, nur der Schwarze Ritter braucht zwei Treffer
+function stoneHit(e, id) {
+  if (e.stoneId === id) return;   // pro Wurf zählt nur ein Treffer
+  e.stoneId = id;
+  e.hurt = 0.3;
+  burst(e.x, e.y - 30 * e.scale, '#c9ccd1', 8, 140, 'dot', 4);
+  if (e.type === 'boss') {
+    e.stoneHits = (e.stoneHits || 0) + 1;
+    if (e.stoneHits >= 2) {
+      floater(e.x, e.y - 120, 'Aua aua! Ich geb auf!', '#fff', false, 24);
+      defeat(e);
+    } else {
+      floater(e.x, e.y - 120, 'Aua! Noch einmal, dann ist er weg!', '#ffd23f', false, 20);
+      tone(160, 0.2, 'square', 0.06, 110);
+    }
+  } else {
+    floater(e.x, e.y - 70, ['Autsch!', 'Aua!', 'Ich hau ab!', 'Steine!!!'][Math.floor(rand(0, 4))], '#fff', false, 16);
+    defeat(e);
+  }
 }
 
 // ---------- Übergelaufene Ritter (Helfer) ----------
@@ -1010,8 +1061,13 @@ function updatePlayer(p, dt) {
         floater(p.x, p.y - 118, ITEM_NAME[ITEMS[p.sel]], '#fff', false, 16);
       }
     } else if (game.state === 'wave') {
-      const cat = game.structs.find((s) => (s.type === 'catapult' || s.type === 'dblcat') && dist(structCenter(s), p) < 62);
-      if (cat && cat.type === 'dblcat') {
+      const cat = game.structs.find((s) => (s.type === 'catapult' || s.type === 'dblcat' || s.type === 'sling') && dist(structCenter(s), p) < 62);
+      if (cat && cat.type === 'sling') {
+        const target = nearestEnemy(cat.c * T + 32, cat.r * T + 32, 1300);
+        if (!target) { if (p.msgCd <= 0) { floater(p.x, p.y - 80, 'Keine Feinde da!'); p.msgCd = 1; } }
+        else if (cat.cd > 3.5) { if (p.msgCd <= 0) { floater(p.x, p.y - 80, 'Lädt noch...'); p.msgCd = 0.6; } }
+        else fireSling(cat, target);
+      } else if (cat && cat.type === 'dblcat') {
         if (cat.cd > 3.3) { if (p.msgCd <= 0) { floater(p.x, p.y - 80, 'Lädt noch...'); p.msgCd = 0.6; } }
         else if (!fireDouble(cat) && p.msgCd <= 0) { floater(p.x, p.y - 80, 'Keine Feinde da!'); p.msgCd = 1; }
       } else if (cat) {
@@ -1264,6 +1320,14 @@ function updateTowers(dt) {
       }
       continue;
     }
+    if (s.type === 'sling') {
+      s.cd -= dt;
+      if (s.cd <= 0) {
+        const t = nearestEnemy(s.c * T + 32, s.r * T + 32, 1150);
+        if (t) fireSling(s, t); else s.cd = 0.5;
+      }
+      continue;
+    }
     if (s.type === 'dblcat') {
       s.cd -= dt;
       if (s.cd <= 0 && !fireDouble(s)) s.cd = 0.5;
@@ -1296,6 +1360,7 @@ function updateShots(dt) {
   for (const s of game.shots) {
     if (s.kind === 'boulder') {
       s.t += dt;
+      if (s.t >= s.dur && s.big) { s.dead = true; shatterStone(s.tx, s.ty, s.id); continue; }
       if (s.t >= s.dur) {
         s.dead = true;
         SFX.boom();
@@ -1307,6 +1372,16 @@ function updateShots(dt) {
           const d = Math.hypot(e.x - s.tx, e.y - s.ty);
           if (d < (s.rad || 75)) damageEnemy(e, s.dmg || 3, (e.x - s.tx) / (d || 1) * 200, (e.y - s.ty) / (d || 1) * 200);
         }
+      }
+      continue;
+    }
+    if (s.kind === 'shard') {
+      s.x += s.vx * dt; s.y += s.vy * dt; s.life -= dt;
+      s.h = Math.max(0, s.h + s.vh * dt); s.vh -= 900 * dt;
+      s.vx *= Math.pow(0.3, dt); s.vy *= Math.pow(0.3, dt);
+      if (s.life <= 0) { s.dead = true; continue; }
+      for (const e of game.enemies) {
+        if (!e.flee && !(e.fall > 0) && e.stoneId !== s.id && Math.hypot(e.x - s.x, e.y - s.y) < e.r + 6) { stoneHit(e, s.id); s.dead = true; break; }
       }
       continue;
     }
@@ -1375,6 +1450,8 @@ const SHOP = [
     apply: () => { game.inv.catapult++; return '+1 Katapult'; } },
   { id: 'dblcat', name: 'Doppelkatapult', price: () => 22,
     apply: () => { game.inv.dblcat++; return '+1 Doppelkatapult'; } },
+  { id: 'sling', name: 'Steinschleuder', locked: () => game.waveIdx < SLING_WAVE, price: () => (game.waveIdx < SLING_WAVE ? null : 18),
+    apply: () => { game.inv.sling++; return '+1 Steinschleuder'; } },
   { id: 'crossbow', name: 'Armbrust', price: () => 10,
     apply: () => { game.inv.crossbow++; return '+1 Armbrust'; } },
   { id: 'moat', name: '4x Wassergraben', price: () => 6,
@@ -1423,7 +1500,7 @@ function buy(p, idx) {
   }
   const price = item.price(p);
   if (price === null) {
-    floater(fx, fy, item.id === 'heal' ? 'Die Burg ist ganz heil!' : 'Hast du schon!', '#fff', true);
+    floater(fx, fy, item.id === 'heal' ? 'Die Burg ist ganz heil!' : item.locked ? 'Gibt es erst beim Schwarzen Ritter!' : 'Hast du schon!', '#fff', true);
     SFX.no();
   } else if (game.coins < price) {
     floater(fx, fy, 'Zu wenig Taler!', '#ffb3b3', true);
@@ -1905,6 +1982,24 @@ function drawCatapult(x, y, s) {
   circle(x + 15, y + 52, 3); ctx.fill(); circle(x + 49, y + 52, 3); ctx.fill();
   if (s && s.hurt > 0) { ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.fillRect(x + 4, y + 18, 56, 44); }
 }
+function drawSling(x, y, s) {
+  const pull = s ? (s.anim > 0 ? 0 : Math.min(1, Math.max(0, 1 - s.cd / 4))) : 0.6;   // Gummi wird langsam gespannt
+  const snap = s && s.anim > 0 ? s.anim / 0.5 : 0;
+  ctx.fillStyle = 'rgba(0,0,0,0.2)'; ell(x + 32, y + 60, 24, 6); ctx.fill();
+  ctx.fillStyle = s && s.hurt > 0 ? '#ddd' : '#8a5a2b'; rr(x + 12, y + 48, 40, 12, 4); ctx.fill();
+  // Astgabel
+  ctx.strokeStyle = '#6b4423'; ctx.lineWidth = 7; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(x + 32, y + 50); ctx.lineTo(x + 32, y + 30); ctx.lineTo(x + 18, y + 6); ctx.moveTo(x + 32, y + 30); ctx.lineTo(x + 46, y + 6); ctx.stroke();
+  ctx.strokeStyle = '#8a5a2b'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(x + 31, y + 48); ctx.lineTo(x + 31, y + 32); ctx.stroke();
+  // Gummiband mit Lederschlaufe
+  const px = x + 32, py = y + 22 + pull * 22 - snap * 18;
+  ctx.strokeStyle = '#c0392b'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(x + 18, y + 7); ctx.lineTo(px - 6, py); ctx.moveTo(x + 46, y + 7); ctx.lineTo(px + 6, py); ctx.stroke();
+  ctx.fillStyle = '#5b3a1a'; ell(px, py, 8, 5); ctx.fill();
+  if (!s || s.cd <= 3.5) { ctx.fillStyle = '#8d8d8d'; circle(px, py - 4, 8); ctx.fill(); ctx.fillStyle = '#b3b3b3'; circle(px - 3, py - 7, 2.5); ctx.fill(); }
+  ctx.fillStyle = '#ffd23f'; circle(x + 18, y + 6, 3); ctx.fill(); circle(x + 46, y + 6, 3); ctx.fill();
+}
 function drawDblArm(anim, hasStone) {
   const rest = -2.75, fired = -1.15;
   const p = anim / 0.5;
@@ -1984,6 +2079,7 @@ function drawItemIcon(item, x, y) {
   }
   else if (item === 'catapult') drawCatapult(x, y, null);
   else if (item === 'dblcat') drawDoubleCatapult(x, y, null);
+  else if (item === 'sling') drawSling(x, y, null);
   else if (item === 'net') drawNet(x, y, { type: 'wall', netHit: 0 });
   else if (item === 'crossbow') drawCrossbowTower(x, y, null);
   else if (item === 'moat') drawMoat(x, y, null);
@@ -2388,6 +2484,7 @@ function drawStruct(s) {
   else if (s.type === 'catwall') drawCatwall(x, y, s);
   else if (s.type === 'catapult') drawCatapult(x, y, s);
   else if (s.type === 'dblcat') drawDoubleCatapult(x, y, s);
+  else if (s.type === 'sling') drawSling(x, y, s);
   else if (s.type === 'crossbow') drawCrossbowTower(x, y, s);
   else if (s.type === 'moat') drawMoat(x, y, s);
   else if (s.type === 'bridge') drawBridge(x, y, s);
@@ -2422,13 +2519,23 @@ function drawShots() {
       const x = s.sx + (s.tx - s.sx) * p, gy = s.sy + (s.ty - s.sy) * p;
       const h = Math.sin(p * Math.PI) * s.peak + (s.h0 || 30) * (1 - p);
       ctx.fillStyle = 'rgba(0,0,0,0.2)'; ell(x, gy, 9, 3); ctx.fill();
-      if (s.ball) {
+      if (s.big) {   // großer Stein mit Rissen
+        ctx.fillStyle = 'rgba(0,0,0,0.2)'; ell(x, gy, 14, 4); ctx.fill();
+        ctx.fillStyle = '#7d828a'; circle(x, gy - h, 14); ctx.fill();
+        ctx.fillStyle = '#a3a8ae'; circle(x - 4, gy - h - 5, 5); ctx.fill();
+        ctx.strokeStyle = '#4d5258'; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(x - 6, gy - h + 4); ctx.lineTo(x + 1, gy - h - 1); ctx.lineTo(x + 8, gy - h + 6); ctx.stroke();
+      } else if (s.ball) {
         ctx.fillStyle = '#26262c'; circle(x, gy - h, 7.5); ctx.fill();
         ctx.fillStyle = '#6a6a75'; circle(x - 2.5, gy - h - 2.5, 2.3); ctx.fill();
       } else {
         ctx.fillStyle = '#8d8d8d'; circle(x, gy - h, 9); ctx.fill();
         ctx.fillStyle = '#b3b3b3'; circle(x - 3, gy - h - 3, 3); ctx.fill();
       }
+    } else if (s.kind === 'shard') {
+      ctx.fillStyle = 'rgba(0,0,0,0.18)'; ell(s.x, s.y, 3, 1.2); ctx.fill();
+      ctx.fillStyle = '#8d9299'; circle(s.x, s.y - s.h, 3.4); ctx.fill();
+      ctx.fillStyle = '#c2c6cb'; circle(s.x - 1, s.y - s.h - 1, 1.2); ctx.fill();
     } else {
       const a = Math.atan2(s.vy, s.vx);
       ctx.save();
@@ -2567,11 +2674,11 @@ function drawHUD() {
 
   // Vorrat
   ITEMS.forEach((item, i) => {
-    const x = 581 + i * 33;
-    ctx.fillStyle = 'rgba(0,0,0,0.25)'; rr(x, 6, 31, 68, 7); ctx.fill();
-    ctx.save(); ctx.beginPath(); ctx.rect(x, 6, 31, 50); ctx.clip();
-    ctx.translate(x + 2, 19); ctx.scale(0.42, 0.42); drawItemIcon(item, 0, 4); ctx.restore();
-    txt(`${game.inv[item]}`, x + 15.5, 63, 15, game.inv[item] > 0 ? '#fff' : '#ff9a9a');
+    const x = 580 + i * 31;
+    ctx.fillStyle = 'rgba(0,0,0,0.25)'; rr(x, 6, 29, 68, 7); ctx.fill();
+    ctx.save(); ctx.beginPath(); ctx.rect(x, 6, 29, 50); ctx.clip();
+    ctx.translate(x + 1.5, 20); ctx.scale(0.4, 0.4); drawItemIcon(item, 0, 4); ctx.restore();
+    txt(`${game.inv[item]}`, x + 14.5, 63, 15, game.inv[item] > 0 ? '#fff' : '#ff9a9a');
   });
 
   // Welle
@@ -2666,7 +2773,7 @@ function drawMarket() {
       });
     } else {
       const price = item.price();
-      txt(price === null ? '—' : `${price} Taler`, x + CARD.w / 2, y + 136, 18, price !== null && price > game.coins ? '#c0392b' : '#8a5a2b', 'center', null);
+      txt(price === null ? (item.locked && item.locked() ? 'ab Welle 5' : '—') : `${price} Taler`, x + CARD.w / 2, y + 136, 18, price !== null && price > game.coins ? '#c0392b' : '#8a5a2b', 'center', null);
     }
   });
   game.players.forEach((p) => {
@@ -2680,6 +2787,12 @@ function drawMarket() {
     ? 'Auswählen: Pfeiltasten / WASD  •  Kaufen: Leertaste / Enter  •  Wenn ihr fertig seid: „Weiter!" wählen'
     : 'Blau: WASD + Leertaste   •   Grün: Pfeiltasten + Enter   •   Fertig? Beide „Weiter!" wählen', W / 2, 700, 18, '#fff3c4', 'center', null);
   drawFloaters(true);
+}
+function drawPadlock(x, y) {
+  ctx.strokeStyle = '#5b5f66'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.arc(x, y - 6, 6, Math.PI, 0); ctx.stroke();
+  ctx.fillStyle = '#ffd23f'; rr(x - 9, y - 6, 18, 14, 3); ctx.fill();
+  ctx.fillStyle = '#5b3a1a'; circle(x, y, 2.2); ctx.fill();
 }
 function drawShopIcon(id, cx, cy) {
   ctx.save();
@@ -2709,6 +2822,9 @@ function drawShopIcon(id, cx, cy) {
     drawFlag(-50, 50, -40, '#d64545', 1, t);
     drawFlag(-10, 50, -55, '#3a7bd5', 1, t + 1);
     drawFlag(30, 50, -40, '#ffd23f', 1, t + 2);
+  } else if (id === 'sling') {
+    ctx.save(); ctx.scale(1.5, 1.5); drawSling(-32, -40, null); ctx.restore();
+    if (game && game.waveIdx < SLING_WAVE) { ctx.save(); ctx.scale(2.2, 2.2); drawPadlock(0, 4); ctx.restore(); }
   } else if (id === 'dblcat') {
     ctx.save(); ctx.scale(1.4, 1.4); drawDoubleCatapult(-32, -40, null); ctx.restore();
   } else if (id === 'net') {
