@@ -26,6 +26,7 @@
    ========================================================================= */
 
 // ---------- Grundwerte ----------
+const VERSION = '1.11';           // Versionsnummer, bei jeder neuen Version erhöhen
 const W = 1280, H = 720;          // Bildgröße
 const T = 64;                     // Größe eines Bausteins
 const TOP = 80;                   // Höhe der Anzeige oben
@@ -3011,11 +3012,12 @@ function drawTitle(t) {
   txt('L = unendlich Leben:', W / 2 + 40, 606, 22, '#fff3c4', 'right', null);
   ctx.fillStyle = titleInfinite ? '#3cb04a' : '#8a5a2b'; rr(W / 2 + 52, 592, 90, 28, 10); ctx.fill();
   txt(titleInfinite ? 'AN ∞' : 'AUS', W / 2 + 97, 606, 18, '#fff', 'center', null);
-  txt('4 = Burg in der Mitte (Angriff von 2 Seiten):', W / 2 + 160, 640, 20, '#fff3c4', 'right', null);
+  txt('4 = Burg in der Mitte (Angriff von 4 Seiten):', W / 2 + 160, 640, 20, '#fff3c4', 'right', null);
   ctx.fillStyle = titleMid ? '#d64545' : '#8a5a2b'; rr(W / 2 + 172, 626, 120, 28, 10); ctx.fill();
   txt(titleMid ? 'AN – schwer!' : 'AUS', W / 2 + 232, 640, 17, '#fff', 'center', null);
   if (Math.floor(t * 2) % 2 === 0) txt('Leertaste oder Enter = Los geht\'s!', W / 2, 688, 28, '#ffd23f');
   txt(muted ? 'M = Ton an' : 'M = Ton aus', W - 20, H - 16, 14, '#fff', 'right');
+  txt(`Version ${VERSION}`, W - 16, 18, 16, '#fff', 'right');
   txt('Tipp: Erst einmal ins Bild klicken, dann gehen die Tasten.', 20, H - 16, 14, '#fff', 'left');
 }
 function drawKeyCard(x, y, title, color, keysList, what) {
