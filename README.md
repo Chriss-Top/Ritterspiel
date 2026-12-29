@@ -26,7 +26,8 @@ Mit `L` im Startbild schaltet ihr **unendlich Leben** an oder aus.
 ## So wird gespielt
 
 **Schwere Stufe: Burg in der Mitte.** Drückt auf dem Titelbild die **4**. Dann steht eure Burg in der Mitte
-eines größeren Spielfelds (alles wird etwas kleiner gezeichnet), und die Angreifer kommen **von links und von rechts**.
+eines größeren Spielfelds (alles wird etwas kleiner gezeichnet), und die Angreifer kommen **von allen vier Seiten**:
+von links, von rechts, von oben und von unten. Der Burghof ist ein Quadrat in der Mitte, rundherum ist Wiese.
 Es kommen auch ein paar mehr Angreifer, dafür habt ihr zum Start mehr Bausteine. Seilsterne schießen immer von der Burg weg nach außen.
 
 1. **Bauzeit:** Stellt euch auf ein Feld im Burghof (helle Fläche) und drückt
@@ -48,6 +49,10 @@ Es kommen auch ein paar mehr Angreifer, dafür habt ihr zum Start mehr Bausteine
      BUMM, er schießt ganz von allein Kanonenkugeln auf Angreifer, über die ganze Wiese.
    - **Katapultmauer** (im Burghof): eine Mauer mit eingebautem Katapult. Geht hinein (nur Kopf und Schultern schauen heraus)
      und drückt im Kampf die Schwert-Taste: Ihr schießt selbst einen Stein auf den nächsten Angreifer. Nachladen geht schnell!
+   - **Goldblock und Silberblock** (im Burghof): glänzende Mauerblöcke, die **nie kaputtgehen**. Die Angreifer
+     hauen drauf, aber es macht nur *pling*. Auch Fahnen und Netze passen darauf.
+   - **Feuerblock** (im Burghof): ein roter Mauerblock mit einem Katapult obendrauf. Er schießt ganz von allein
+     **Feuerbälle** auf die Angreifer. Wo ein Feuerball landet, wird es heiß, und alle in der Nähe bekommen etwas ab.
    - **Gitter** (im Burghof): ein eisernes Fallgitter. Wenn ihr oder eure Helfer davorsteht, rasselt es hoch.
      Für Angreifer bleibt es zu, aber Pfeile fliegen einfach hindurch.
    - **Fahnen**: Wählt die Fahne aus, stellt euch an eine Mauer, einen Turm oder ein Gitter und drückt *Bauen*.

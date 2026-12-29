@@ -16,37 +16,45 @@ let COLS = 20, ROWS = 10;         // Spielfeld in Bausteinen
 let WORLD_W = 1280, WORLD_H = 640;
 let VIEW = 1;                     // Zoom beim Zeichnen
 let CASTLE_C0 = 0, CASTLE_C1 = 8; // Burghof = Spalten CASTLE_C0 .. CASTLE_C1-1
+let CASTLE_R0 = 0, CASTLE_R1 = 10; // und Reihen CASTLE_R0 .. CASTLE_R1-1
 let KEEP = { c: 0, r: 4 };        // Burgturm (2x2 Bausteine)
 let BELL = { c: 1, r: 7 };        // Glocke zum Starten der Welle
 function setLayout(mid) {
   MID = mid;
   if (mid) {
     COLS = 30; ROWS = 15; VIEW = 2 / 3;
-    CASTLE_C0 = 11; CASTLE_C1 = 19;
-    KEEP = { c: 14, r: 6 }; BELL = { c: 12, r: 11 };
+    CASTLE_C0 = 11; CASTLE_C1 = 19; CASTLE_R0 = 3; CASTLE_R1 = 11;
+    KEEP = { c: 14, r: 6 }; BELL = { c: 12, r: 9 };
   } else {
     COLS = 20; ROWS = 10; VIEW = 1;
-    CASTLE_C0 = 0; CASTLE_C1 = 8;
+    CASTLE_C0 = 0; CASTLE_C1 = 8; CASTLE_R0 = 0; CASTLE_R1 = 10;
     KEEP = { c: 0, r: 4 }; BELL = { c: 1, r: 7 };
   }
   WORLD_W = COLS * T; WORLD_H = ROWS * T;
   bgCanvas = null;
 }
-const inCastleCol = (c) => c >= CASTLE_C0 && c < CASTLE_C1;
-const inCastleX = (x) => x >= CASTLE_C0 * T && x < CASTLE_C1 * T;
-const onField = (x, m = 10) => x > m && x < WORLD_W - m;   // noch im Bild?
+const inCastle = (c, r) => c >= CASTLE_C0 && c < CASTLE_C1 && r >= CASTLE_R0 && r < CASTLE_R1;
+const inCastleXY = (x, y) => inCastle(Math.floor(x / T), Math.floor(y / T));
+const onField = (x, m = 10) => x > m && x < WORLD_W - m;   // noch im Bild (waagerecht)?
+const onFieldE = (e, m = 10) => onField(e.x, m) && e.y > m && e.y < WORLD_H - m;   // noch im Bild (beide Richtungen)?
+// Wohin zielen, damit der Schuss den laufenden Angreifer trifft
+function leadPos(t, k) {
+  const l = t.flee ? 0 : t.speed * k;
+  return { x: t.x - l * (t.sx ?? t.side ?? 1), y: t.y - l * (t.sy || 0) };
+}
 const FONT = '"Trebuchet MS", "Comic Sans MS", "Segoe UI", sans-serif';
 
-const ITEMS = ['wall', 'tower', 'gate', 'catwall', 'flag', 'net', 'catapult', 'dblcat', 'sling', 'crossbow', 'moat', 'bridge', 'trap', 'wobble', 'ropestar'];
-const ITEM_NAME = { wall: 'Mauer', tower: 'Turm', gate: 'Gitter', catwall: 'Katapultmauer', flag: 'Fahne', net: 'Netz', catapult: 'Katapult', dblcat: 'Doppelkatapult', sling: 'Steinschleuder', crossbow: 'Armbrust', moat: 'Wassergraben',
+const ITEMS = ['wall', 'gold', 'silver', 'redcat', 'tower', 'gate', 'catwall', 'flag', 'net', 'catapult', 'dblcat', 'sling', 'crossbow', 'moat', 'bridge', 'trap', 'wobble', 'ropestar'];
+const ITEM_NAME = { wall: 'Mauer', gold: 'Goldblock', silver: 'Silberblock', redcat: 'Feuerblock', tower: 'Turm', gate: 'Gitter', catwall: 'Katapultmauer', flag: 'Fahne', net: 'Netz', catapult: 'Katapult', dblcat: 'Doppelkatapult', sling: 'Steinschleuder', crossbow: 'Armbrust', moat: 'Wassergraben',
   bridge: 'Zugbrücke', trap: 'Falle', wobble: 'Wackelschwert', ropestar: 'Seilstern' };
-const ITEM_HP = { wall: 10, tower: 20, gate: 16, catwall: 12, flag: 0, net: 0, catapult: 6, dblcat: 8, sling: 8, crossbow: 6, moat: 1, bridge: 10, trap: 3, wobble: 8, ropestar: 8 };
+const ITEM_HP = { wall: 10, gold: 99, silver: 99, redcat: 14, tower: 20, gate: 16, catwall: 12, flag: 0, net: 0, catapult: 6, dblcat: 8, sling: 8, crossbow: 6, moat: 1, bridge: 10, trap: 3, wobble: 8, ropestar: 8 };
 // Was darf wohin? Fallen nur draußen auf die Wiese, Wackelschwerter überall, der Rest in den Burghof.
 const FIELD_ITEMS = new Set(['trap', 'wobble', 'ropestar']);
-const FLAG_ON = new Set(['wall', 'tower', 'gate', 'catwall']);   // hier kann man Fahnen einhämmern
-const NET_ON = new Set(['wall', 'tower', 'catwall']);   // hier kann man ein Netz aufhängen
+const FLAG_ON = new Set(['wall', 'gold', 'silver', 'redcat', 'tower', 'gate', 'catwall']);   // hier kann man Fahnen einhämmern
+const NET_ON = new Set(['wall', 'gold', 'silver', 'redcat', 'tower', 'catwall']);   // hier kann man ein Netz aufhängen
+const UNBREAKABLE = new Set(['gold', 'silver']);   // diese Blöcke gehen nie kaputt
 const FLAG_COLORS = ['#d64545', '#3a7bd5', '#ffd23f', '#3cb04a', '#9b59b6', '#ff8c2b'];
-const CASTLE_ITEMS = new Set(['wall', 'tower', 'gate', 'catwall', 'catapult', 'dblcat', 'sling', 'crossbow', 'moat', 'bridge', 'wobble', 'ropestar']);
+const CASTLE_ITEMS = new Set(['wall', 'gold', 'silver', 'redcat', 'tower', 'gate', 'catwall', 'catapult', 'dblcat', 'sling', 'crossbow', 'moat', 'bridge', 'wobble', 'ropestar']);
 const STAR_RANGE = 380;   // so weit fliegt der Seilstern
 const MAX_ALLIES = 8;
 const SLING_WAVE = 4;    // ab dem Level vom Schwarzen Ritter (Welle 5) gibt es die Steinschleuder
@@ -240,8 +248,8 @@ function newGame(n, infinite = false, mid = false) {
   game = {
     state: 'build', waveIdx: 0, coins: 0,
     flagN: 0, throwN: 0, slingGift: false,
-    mid, sideFlip: 1,
-    inv: { wall: mid ? 32 : 20, tower: 1, gate: 1, catwall: 1, flag: 3, net: 2, catapult: 1, dblcat: mid ? 1 : 0, sling: 0, crossbow: 1, moat: 6, bridge: 1, trap: 2, wobble: 1, ropestar: 1 },
+    mid, sideFlip: 0,
+    inv: { wall: mid ? 32 : 20, gold: 2, silver: 2, redcat: 1, tower: 1, gate: 1, catwall: 1, flag: 3, net: 2, catapult: 1, dblcat: mid ? 1 : 0, sling: 0, crossbow: 1, moat: 6, bridge: 1, trap: 2, wobble: 1, ropestar: 1 },
     allies: [],
     grid, keep, structs: [keep], players,
     enemies: [], shots: [], bags: [], swords: [], horses: [], parts: [], floaters: [],
@@ -276,7 +284,7 @@ function structCenter(s) {
 }
 function placeStruct(type, c, r) {
   const s = { type, c, r, w: 1, h: 1, hp: ITEM_HP[type], max: ITEM_HP[type],
-    cd: type === 'catapult' ? 1.5 : type === 'catwall' ? 0 : 0.5, anim: 0, hurt: 0, angle: 0, pop: 0.3,
+    cd: type === 'catapult' ? 1.5 : type === 'catwall' ? 0 : type === 'redcat' ? 1 : 0.5, anim: 0, hurt: 0, angle: 0, pop: 0.3,
     prog: 0, target: 0, crank: 0, flag: null, flagT: 0, net: false, animL: 0, animR: 0,
     dir: MID && (c + 0.5) * T < WORLD_W / 2 ? -1 : 1 };   // dir: in welche Richtung der Seilstern schießt    // prog/target/crank: nur für die Zugbrücke (0 = unten, 1 = oben)
   game.grid[c][r] = s;
@@ -324,6 +332,13 @@ function structureHit(x, y, rad, shot = false) {
   return null;
 }
 function damageStruct(s, d) {
+  if (UNBREAKABLE.has(s.type)) {   // Gold und Silber: pling, nichts passiert
+    s.hurt = 0.15;
+    const c = structCenter(s);
+    burst(c.x + rand(-15, 15), c.y + rand(-20, 0), s.type === 'gold' ? '#ffe14d' : '#ffffff', 3, 80, 'star', 4);
+    if (Math.random() < 0.3) tone(s.type === 'gold' ? 1500 : 1700, 0.08, 'sine', 0.04);
+    return;
+  }
   s.hp -= d;
   s.hurt = 0.15;
   const c = structCenter(s);
@@ -340,7 +355,7 @@ function damageStruct(s, d) {
 }
 function canBuildAt(c, r, item) {
   if (c < 0 || c >= COLS || r < 0 || r >= ROWS) return false;
-  const field = !inCastleCol(c);
+  const field = !inCastle(c, r);
   if (field ? !FIELD_ITEMS.has(item) : !CASTLE_ITEMS.has(item)) return false;
   if (game.grid[c][r]) return false;
   if (c === BELL.c && r === BELL.r) return false;
@@ -408,7 +423,7 @@ function spawnBag(x, y) {
   if (x === undefined) {
     for (let tries = 0; tries < 20; tries++) {
       x = rand(CASTLE_C0 * T + 30, CASTLE_C1 * T - 30);
-      y = rand(40, WORLD_H - 30);
+      y = rand(CASTLE_R0 * T + 40, CASTLE_R1 * T - 30);
       if (!(x > KEEP.c * T - 30 && x < (KEEP.c + 2) * T + 30 && y > KEEP.r * T - 30 && y < (KEEP.r + 2) * T + 30)) break;
     }
   }
@@ -467,14 +482,18 @@ function enemySwordLevel(type) {
   const laser = 0.02 + 0.02 * w, gold = laser + 0.05 + 0.1 * w, iron = gold + 0.25 + 0.1 * w;
   return r < laser ? 4 : r < gold ? 3 : r < iron ? 2 : 1;
 }
+// side: 1 = von rechts, -1 = von links, 'top' = von oben, 'bottom' = von unten
 function spawnEnemy(type, side) {
   const d = ENEMY[type];
-  if (side === undefined) { side = 1; if (MID) { game.sideFlip = -game.sideFlip; side = game.sideFlip; } }
+  if (side === undefined) { side = 1; if (MID) side = [1, -1, 'top', 'bottom'][game.sideFlip++ % 4]; }
+  const sx = side === 1 ? 1 : side === -1 ? -1 : 0, sy = side === 'top' ? -1 : side === 'bottom' ? 1 : 0;
   const hp = type === 'boss' ? d.hp : Math.ceil(d.hp * (1 + 0.2 * game.waveIdx));
+  const x = sx > 0 ? WORLD_W + 40 : sx < 0 ? -40 : rand(4 * T, WORLD_W - 4 * T);
+  const y = sy > 0 ? WORLD_H + 40 : sy < 0 ? -40 : rand(50, WORLD_H - 50);
   game.enemies.push({
     type, ...d, hp, max: hp,
-    side, x: side > 0 ? WORLD_W + 40 : -40, y: rand(50, WORLD_H - 50),
-    sword: enemySwordLevel(type), atkCd: 1, swing: 0, hurt: 0, walk: rand(0, 5), flee: false, kx: 0, ky: 0, dir: -side, moving: true,
+    side: sx || (x < WORLD_W / 2 ? -1 : 1), sx, sy, x, y,
+    sword: enemySwordLevel(type), atkCd: 1, swing: 0, hurt: 0, walk: rand(0, 5), flee: false, kx: 0, ky: 0, dir: sx ? -sx : 1, moving: true,
   });
   if (type === 'boss') showBanner('Der Schwarze Ritter!', 'Hihi, er hat nur ein Holzschwert!', 3);
 }
@@ -545,7 +564,7 @@ function hurtPlayer(p, d) {
 function nearestEnemy(x, y, range) {
   let best = null, bd = range;
   for (const e of game.enemies) {
-    if (e.flee || e.fall > 0 || !onField(e.x, -10)) continue;
+    if (e.flee || e.fall > 0 || !onFieldE(e, -10)) continue;
     const d = Math.hypot(e.x - x, e.y - y);
     if (d < bd) { bd = d; best = e; }
   }
@@ -555,18 +574,29 @@ function fireCatapult(s, target) {
   const c = structCenter(s);
   s.cd = 4.5;
   s.anim = 0.5;
-  const lead = target.speed * 0.9 * (target.side || 1);
-  const tx = target.x - lead, ty = target.y;
+  const { x: tx, y: ty } = leadPos(target, 0.9);
   const d = Math.hypot(tx - c.x, ty - c.y);
   game.shots.push({ kind: 'boulder', sx: c.x, sy: c.y, tx, ty, t: 0, dur: 0.6 + d / 900, peak: 80 + d * 0.25 });
   SFX.catapult();
+}
+
+// Roter Feuerblock: schießt Feuerbälle
+function fireFireball(s, target) {
+  const c = structCenter(s);
+  const { x: tx, y: ty } = leadPos(target, 0.9);
+  const d = Math.hypot(tx - c.x, ty - c.y);
+  game.shots.push({ kind: 'boulder', fire: true, sx: c.x, sy: c.y - 20, tx, ty, t: 0, dur: 0.55 + d / 950, peak: 90 + d * 0.22, h0: 50, dmg: 3, rad: 70 });
+  s.cd = 3.2;
+  s.anim = 0.5;
+  tone(200, 0.3, 'sawtooth', 0.05, 600);
+  noise(0.2, 0.1, 1500);
 }
 
 // Doppelkatapult: je eine Kugel nach links und nach rechts
 function nearestOnSide(x, y, range, side) {
   let best = null, bd = range;
   for (const e of game.enemies) {
-    if (e.flee || e.fall > 0 || !onField(e.x, -10) || (e.x - x) * side <= 0) continue;
+    if (e.flee || e.fall > 0 || !onFieldE(e, -10) || (e.x - x) * side <= 0) continue;
     const d = Math.hypot(e.x - x, e.y - y);
     if (d < bd) { bd = d; best = e; }
   }
@@ -578,8 +608,7 @@ function fireDouble(s) {
   for (const side of [-1, 1]) {
     const target = nearestOnSide(c.x, c.y, 1100, side);
     if (!target) continue;
-    const lead = target.speed * 0.9 * (target.side || 1);
-    const tx = target.x - lead, ty = target.y;
+    const { x: tx, y: ty } = leadPos(target, 0.9);
     const sx = c.x + side * 18;
     const d = Math.hypot(tx - sx, ty - c.y);
     game.shots.push({ kind: 'boulder', sx, sy: c.y, tx, ty, t: 0, dur: 0.6 + d / 900, peak: 80 + d * 0.25 });
@@ -593,8 +622,7 @@ function fireDouble(s) {
 // Steinschleuder: ein großer Stein, der beim Aufprall in viele kleine Steine zerspringt
 function fireSling(s, target) {
   const c = structCenter(s);
-  const lead = target.speed * 0.9 * (target.side || 1);
-  const tx = target.x - lead, ty = target.y;
+  const { x: tx, y: ty } = leadPos(target, 0.9);
   const d = Math.hypot(tx - c.x, ty - c.y);
   game.shots.push({ kind: 'boulder', big: true, id: ++game.throwN, sx: c.x, sy: c.y - 10, tx, ty, t: 0, dur: 0.7 + d / 850, peak: 110 + d * 0.28, h0: 40, dmg: 0, rad: 0 });
   s.cd = 5;
@@ -647,7 +675,7 @@ function makeAlly(e) {
   }
   let x = 0, y = 0;
   for (let tries = 0; tries < 20; tries++) {
-    x = rand(CASTLE_C0 * T + 40, CASTLE_C1 * T - 40); y = rand(50, WORLD_H - 40);
+    x = rand(CASTLE_C0 * T + 40, CASTLE_C1 * T - 40); y = rand(CASTLE_R0 * T + 50, CASTLE_R1 * T - 40);
     if (!inWater(x, y) && !inKeep(x, y)) break;
   }
   const boss = e.type === 'boss';
@@ -1108,7 +1136,7 @@ function updatePlayer(p, dt) {
           SFX.no(); p.msgCd = 0.8;
         }
       } else if (p.msgCd <= 0 && c >= 0 && c < COLS && !game.grid[c][r]) {
-        const field = !inCastleCol(c);
+        const field = !inCastle(c, r);
         if (field && !FIELD_ITEMS.has(item)) { floater(p.x, p.y - 85, `${ITEM_NAME[item]}: nur im Burghof!`, '#ffb3b3'); p.msgCd = 0.8; }
         else if (!field && !CASTLE_ITEMS.has(item)) { floater(p.x, p.y - 85, 'Fallen gehören raus auf die Wiese!', '#ffb3b3'); p.msgCd = 0.8; }
       }
@@ -1164,7 +1192,7 @@ function updateEnemies(dt) {
     e.walk += dt;
     e.hurt = Math.max(0, e.hurt - dt);
     e.swing = Math.max(0, e.swing - dt);
-    if (e.flee) { e.x += 230 * dt * (e.side || 1); e.dir = e.side || 1; e.moving = true; continue; }
+    if (e.flee) { const fx = e.sx ?? e.side ?? 1, fy = e.sy || 0; e.x += 230 * dt * fx; e.y += 230 * dt * fy; if (fx) e.dir = fx; e.moving = true; continue; }
     if (e.fall > 0) {   // rutscht durch die Falle
       e.fall -= dt;
       if (e.fall <= 0) { e.gone = true; makeAlly(e); }
@@ -1174,7 +1202,7 @@ function updateEnemies(dt) {
 
     // Rückstoß
     if (e.kx || e.ky) {
-      const nx = e.x + e.kx * dt, ny = clamp(e.y + e.ky * dt, e.r, WORLD_H - 10);
+      const nx = e.x + e.kx * dt, ny = onFieldE(e, 0) ? clamp(e.y + e.ky * dt, e.r, WORLD_H - 10) : e.y;
       if (!structureHit(nx, ny, e.r)) { e.x = nx; e.y = ny; }
       const f = Math.pow(0.005, dt);
       e.kx *= f; e.ky *= f;
@@ -1190,7 +1218,7 @@ function updateEnemies(dt) {
       if (d < td) { td = d; tp = p; }
     }
 
-    if (e.type === 'archer' && onField(e.x, 20)) {
+    if (e.type === 'archer' && onFieldE(e, 20)) {
       let target = null, best = e.range;
       if (tp && td < best) { target = { x: tp.x, y: tp.y }; best = td; }
       for (const s of game.structs) {
@@ -1235,7 +1263,7 @@ function updateEnemies(dt) {
     }
     // Falle?
     const tr = structAt(e.x, e.y);
-    if (tr && tr.type === 'trap' && tr.hp >= tr.max && onField(e.x)) {
+    if (tr && tr.type === 'trap' && tr.hp >= tr.max && onFieldE(e)) {
       tr.hp = 0;
       e.fall = 0.6;
       e.moving = false;
@@ -1258,7 +1286,7 @@ function updateEnemies(dt) {
       }
     }
   }
-  game.enemies = game.enemies.filter((e) => !e.gone && !(e.flee && !onField(e.x, -80)));
+  game.enemies = game.enemies.filter((e) => !e.gone && !(e.flee && !onFieldE(e, -80)));
 }
 
 function updateTowers(dt) {
@@ -1270,7 +1298,7 @@ function updateTowers(dt) {
       if (t) {
         s.angle = t.x < cx ? -1 : 1;
         if (s.cd <= 0) {   // BUMM! Kanonenkugel vom Turm
-          const tx = t.x - (t.side || 1) * t.speed * 0.5 * (t.flee ? 0 : 1), ty = t.y;
+          const { x: tx, y: ty } = leadPos(t, 0.5);
           const d = Math.hypot(tx - cx, ty - cy);
           game.shots.push({ kind: 'boulder', ball: true, sx: cx + s.angle * 24, sy: cy, tx, ty, t: 0, dur: 0.35 + d / 1100, peak: 30 + d * 0.12, h0: 108, dmg: 2, rad: 60 });
           s.cd = 1.8; s.anim = 0.4;
@@ -1296,6 +1324,14 @@ function updateTowers(dt) {
           }
         }
         if (hit) { s.cd = 0.6; SFX.swing(); }
+      }
+      continue;
+    }
+    if (s.type === 'redcat') {
+      s.cd -= dt;
+      if (s.cd <= 0) {
+        const t = nearestEnemy(s.c * T + 32, s.r * T + 32, 1050);
+        if (t) fireFireball(s, t); else s.cd = 0.5;
       }
       continue;
     }
@@ -1339,6 +1375,20 @@ function updateShots(dt) {
   for (const s of game.shots) {
     if (s.kind === 'boulder') {
       s.t += dt;
+      if (s.fire && Math.random() < 0.7) {   // Funkenschweif
+        const p = Math.min(1, s.t / s.dur);
+        const fx = s.sx + (s.tx - s.sx) * p, gy = s.sy + (s.ty - s.sy) * p;
+        const h = Math.sin(p * Math.PI) * s.peak + (s.h0 || 30) * (1 - p);
+        game.parts.push({ x: fx + rand(-4, 4), y: gy - h + rand(-4, 4), vx: rand(-20, 20), vy: rand(-60, -20), life: 0.35, max: 0.35, color: Math.random() < 0.5 ? '#ffb347' : '#ff5a1f', kind: 'dot', size: rand(4, 8), rot: 0 });
+      }
+      if (s.t >= s.dur && s.fire) {
+        burst(s.tx, s.ty - 10, '#ff7a1a', 16, 200, 'dot', 8);
+        burst(s.tx, s.ty - 10, '#ffd23f', 10, 160, 'star', 5);
+        burst(s.tx, s.ty - 10, '#9a9a9a', 8, 80, 'dot', 9);
+        for (const e of game.enemies) {
+          if (!e.flee && Math.hypot(e.x - s.tx, e.y - s.ty) < s.rad && Math.random() < 0.5) floater(e.x, e.y - 70 * e.scale, ['Heiß!', 'Aua, heiß!', 'Uiii!'][Math.floor(rand(0, 3))], '#ffb347', false, 16);
+        }
+      }
       if (s.t >= s.dur && s.big) { s.dead = true; shatterStone(s.tx, s.ty, s.id); continue; }
       if (s.t >= s.dur) {
         s.dead = true;
@@ -1415,6 +1465,12 @@ const SHOP = [
     apply: (p) => { p.horse = true; p.cheetah = true; return 'Ein superschneller Gepard!'; } },
   { id: 'blocks', name: '5 Bausteine', price: () => 5,
     apply: () => { game.inv.wall += 5; return '+5 Bausteine'; } },
+  { id: 'gold', name: '2 Goldblöcke', price: () => 12,
+    apply: () => { game.inv.gold += 2; return '+2 Goldblöcke'; } },
+  { id: 'silver', name: '2 Silberblöcke', price: () => 10,
+    apply: () => { game.inv.silver += 2; return '+2 Silberblöcke'; } },
+  { id: 'redcat', name: 'Feuerblock', price: () => 16,
+    apply: () => { game.inv.redcat++; return '+1 Feuerblock'; } },
   { id: 'tower', name: 'Turm', price: () => 12,
     apply: () => { game.inv.tower++; return '+1 Turm'; } },
   { id: 'gate', name: 'Gitter', price: () => 8,
@@ -1447,7 +1503,7 @@ const SHOP = [
     apply: () => { game.keep.hp = Math.min(game.keep.max, game.keep.hp + 10); return '+10 Herzen'; } },
   { id: 'go', name: 'Weiter!' },
 ];
-const CARD = { w: 168, h: 152, gap: 10, x0: (W - (7 * 168 + 6 * 10)) / 2, y0: 172, cols: 7 };
+const CARD = { w: 148, h: 152, gap: 8, x0: (W - (8 * 148 + 7 * 8)) / 2, y0: 172, cols: 8 };
 function cardPos(i) {
   return { x: CARD.x0 + (i % CARD.cols) * (CARD.w + CARD.gap), y: CARD.y0 + Math.floor(i / CARD.cols) * (CARD.h + CARD.gap) };
 }
@@ -1502,10 +1558,12 @@ function makeBackground() {
   const g = c.getContext('2d');
   let seed = 7;
   const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
-  const PY = (KEEP.r + 1) * T;                     // Höhe des Weges
+  const PY = (KEEP.r + 1) * T, PX = (KEEP.c + 1) * T;   // Mitte des Burgturms: dort führen die Wege hin
   const pathY = (x) => PY + Math.sin(x / 90) * 25;
-  const x0 = CASTLE_C0 * T, x1 = CASTLE_C1 * T;
-  const fields = MID ? [[0, x0], [x1, WORLD_W]] : [[x1, WORLD_W]];
+  const pathX = (y) => PX + Math.sin(y / 90) * 25;
+  const x0 = CASTLE_C0 * T, x1 = CASTLE_C1 * T, y0 = CASTLE_R0 * T, y1 = CASTLE_R1 * T;
+  const nearPath = (x, y) => (Math.abs(y - pathY(x)) < 45 && (x < x0 || x > x1)) || (MID && Math.abs(x - pathX(y)) < 45 && (y < y0 || y > y1));
+  const inYard = (x, y) => x > x0 - 6 && x < x1 + 6 && y > y0 - 6 && y < y1 + 6;
   g.fillStyle = '#86c96a';
   g.fillRect(0, 0, WORLD_W, WORLD_H);
   const area = WORLD_W * WORLD_H / (1280 * 640);
@@ -1515,59 +1573,66 @@ function makeBackground() {
     g.ellipse(rnd() * WORLD_W, rnd() * WORLD_H, 10 + rnd() * 30, 6 + rnd() * 14, 0, 0, Math.PI * 2);
     g.fill();
   }
-  const flowerCols = ['#fff', '#ffe14d', '#ff8cdb', '#ff6b6b', '#b8a6ff'];
-  for (const [fa, fb] of fields) {
-    const a = fa === 0 ? 0 : fa - 20, b = fb === WORLD_W ? WORLD_W : fb + 20;   // Weg zur Burg
-    g.fillStyle = '#d8b878';
+  // Wege zur Burg
+  g.fillStyle = '#d8b878';
+  const hpath = (a, b) => {
     g.beginPath();
     for (let x = a; x <= b; x += 16) g.lineTo(x, pathY(x) - 38);
     for (let x = b; x >= a; x -= 16) g.lineTo(x, pathY(x) + 38);
-    g.closePath();
-    g.fill();
-    const fw = (fb - fa) / (1280 - 512);
-    for (let i = 0; i < 60 * fw; i++) {
-      const x = fa + rnd() * (fb - fa);
-      g.fillStyle = '#c9a66b';
-      g.beginPath();
-      g.ellipse(x, pathY(x) + (rnd() - 0.5) * 50, 3 + rnd() * 4, 2 + rnd() * 2, 0, 0, Math.PI * 2);
-      g.fill();
+    g.closePath(); g.fill();
+  };
+  const vpath = (a, b) => {
+    g.beginPath();
+    for (let y = a; y <= b; y += 16) g.lineTo(pathX(y) - 38, y);
+    for (let y = b; y >= a; y -= 16) g.lineTo(pathX(y) + 38, y);
+    g.closePath(); g.fill();
+  };
+  hpath(x1 - 20, WORLD_W);
+  if (MID) { hpath(0, x0 + 20); vpath(0, y0 + 20); vpath(y1 - 20, WORLD_H); }
+  for (let i = 0; i < 60 * area; i++) {
+    const x = rnd() * WORLD_W, y = pathY(x) + (rnd() - 0.5) * 50;
+    if (inYard(x, y) || (!MID && x < x1)) continue;
+    g.fillStyle = '#c9a66b';
+    g.beginPath(); g.ellipse(x, y, 3 + rnd() * 4, 2 + rnd() * 2, 0, 0, Math.PI * 2); g.fill();
+  }
+  // Grasbüschel und Blumen
+  const flowerCols = ['#fff', '#ffe14d', '#ff8cdb', '#ff6b6b', '#b8a6ff'];
+  for (let i = 0; i < 200 * area; i++) {
+    const x = rnd() * WORLD_W, y = rnd() * WORLD_H;
+    if (inYard(x, y) || nearPath(x, y)) continue;
+    g.strokeStyle = '#5ea844'; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(x - 4, y - 7); g.lineTo(x, y); g.lineTo(x + 4, y - 8); g.moveTo(x, y); g.lineTo(x, y - 9); g.stroke();
+  }
+  for (let i = 0; i < 100 * area; i++) {
+    const x = rnd() * WORLD_W, y = rnd() * WORLD_H;
+    if (inYard(x, y) || nearPath(x, y)) continue;
+    g.fillStyle = flowerCols[Math.floor(rnd() * flowerCols.length)];
+    for (let k = 0; k < 5; k++) {
+      const an = k * Math.PI * 2 / 5;
+      g.beginPath(); g.arc(x + Math.cos(an) * 3.5, y + Math.sin(an) * 3.5, 2.6, 0, Math.PI * 2); g.fill();
     }
-    // Grasbüschel und Blumen
-    for (let i = 0; i < 140 * fw * (WORLD_H / 640); i++) {
-      const x = fa + 10 + rnd() * (fb - fa - 20), y = rnd() * WORLD_H;
-      if (Math.abs(y - pathY(x)) < 45) continue;
-      g.strokeStyle = '#5ea844'; g.lineWidth = 2;
-      g.beginPath(); g.moveTo(x - 4, y - 7); g.lineTo(x, y); g.lineTo(x + 4, y - 8); g.moveTo(x, y); g.lineTo(x, y - 9); g.stroke();
-    }
-    for (let i = 0; i < 70 * fw * (WORLD_H / 640); i++) {
-      const x = fa + 10 + rnd() * (fb - fa - 20), y = rnd() * WORLD_H;
-      if (Math.abs(y - pathY(x)) < 45) continue;
-      g.fillStyle = flowerCols[Math.floor(rnd() * flowerCols.length)];
-      for (let k = 0; k < 5; k++) {
-        const an = k * Math.PI * 2 / 5;
-        g.beginPath(); g.arc(x + Math.cos(an) * 3.5, y + Math.sin(an) * 3.5, 2.6, 0, Math.PI * 2); g.fill();
-      }
-      g.fillStyle = '#ffb300'; g.beginPath(); g.arc(x, y, 2, 0, Math.PI * 2); g.fill();
-    }
+    g.fillStyle = '#ffb300'; g.beginPath(); g.arc(x, y, 2, 0, Math.PI * 2); g.fill();
   }
   // Burghof
   g.fillStyle = '#e2cf9c';
-  g.fillRect(x0, 0, x1 - x0, WORLD_H);
-  for (let i = 0; i < 300 * (ROWS / 10); i++) {
+  g.fillRect(x0, y0, x1 - x0, y1 - y0);
+  for (let i = 0; i < 300 * ((x1 - x0) * (y1 - y0)) / (512 * 640); i++) {
     g.fillStyle = rnd() < 0.5 ? '#d4bf88' : '#ead9aa';
     g.beginPath();
-    g.ellipse(x0 + rnd() * (x1 - x0), rnd() * WORLD_H, 6 + rnd() * 10, 4 + rnd() * 6, rnd() * 3, 0, Math.PI * 2);
+    g.ellipse(x0 + rnd() * (x1 - x0), y0 + rnd() * (y1 - y0), 6 + rnd() * 10, 4 + rnd() * 6, rnd() * 3, 0, Math.PI * 2);
     g.fill();
   }
   g.strokeStyle = 'rgba(120, 90, 40, 0.18)';
   g.lineWidth = 2;
-  for (let cc = CASTLE_C0; cc < CASTLE_C1; cc++) for (let r = 0; r < ROWS; r++) g.strokeRect(cc * T + 1, r * T + 1, T - 2, T - 2);
+  for (let cc = CASTLE_C0; cc < CASTLE_C1; cc++) for (let r = CASTLE_R0; r < CASTLE_R1; r++) g.strokeRect(cc * T + 1, r * T + 1, T - 2, T - 2);
   g.strokeStyle = 'rgba(110, 70, 30, 0.55)';
   g.lineWidth = 4;
   g.setLineDash([14, 10]);
   g.beginPath();
-  if (x0 > 0) { g.moveTo(x0, 0); g.lineTo(x0, WORLD_H); }
-  g.moveTo(x1, 0); g.lineTo(x1, WORLD_H);
+  if (x0 > 0) { g.moveTo(x0, y0); g.lineTo(x0, y1); }
+  if (x1 < WORLD_W) { g.moveTo(x1, y0); g.lineTo(x1, y1); }
+  if (y0 > 0) { g.moveTo(x0, y0); g.lineTo(x1, y0); }
+  if (y1 < WORLD_H) { g.moveTo(x0, y1); g.lineTo(x1, y1); }
   g.stroke();
   g.setLineDash([]);
   bgCanvas = c;
@@ -1866,7 +1931,7 @@ function drawPlayer(p) {
   if (showSelection(p)) drawSelection(p, top);
 }
 function showSelection(p) {
-  return p.ko <= 0 && (game.state === 'build' || inCastleX(p.x));
+  return p.ko <= 0 && (game.state === 'build' || inCastleXY(p.x, p.y));
 }
 function drawSelection(p, top) {
   const item = ITEMS[p.sel];
@@ -1914,17 +1979,24 @@ function drawEnemyHp(e) {
 }
 
 // ---------- Bauwerke ----------
-function drawWall(x, y, s) {
-  const dmg = s ? 1 - s.hp / s.max : 0;
+const WALL_COLORS = {
+  stone:  ['#8f969e', '#a9b0b8', '#9aa1a9', '#b9c0c7', '#6f757c'],
+  gold:   ['#e3ad1c', '#ffd84d', '#efbe2c', '#ffe680', '#a8780a'],
+  silver: ['#b9c0c8', '#e4e8ec', '#c9cfd5', '#f4f6f8', '#878f98'],
+  red:    ['#c0392b', '#e0604f', '#cc4535', '#ef8a7c', '#7e2318'],
+};
+function drawWall(x, y, s, look = 'stone') {
+  const [base, top, mer, merTop, line] = WALL_COLORS[look];
+  const dmg = s && !UNBREAKABLE.has(s.type) ? 1 - s.hp / s.max : 0;
   const flash = s && s.hurt > 0;
   ctx.fillStyle = 'rgba(0,0,0,0.2)'; ctx.fillRect(x + 4, y + 58, 60, 6);
-  ctx.fillStyle = flash ? '#e8e8e8' : '#8f969e'; rr(x + 2, y + 6, 60, 56, 5); ctx.fill();
-  ctx.fillStyle = flash ? '#fff' : '#a9b0b8'; rr(x + 2, y + 6, 60, 10, 4); ctx.fill();
+  ctx.fillStyle = flash ? '#e8e8e8' : base; rr(x + 2, y + 6, 60, 56, 5); ctx.fill();
+  ctx.fillStyle = flash ? '#fff' : top; rr(x + 2, y + 6, 60, 10, 4); ctx.fill();
   for (let i = 0; i < 3; i++) {
-    ctx.fillStyle = flash ? '#f0f0f0' : '#9aa1a9'; rr(x + 4 + i * 20, y - 6, 16, 15, 3); ctx.fill();
-    ctx.fillStyle = flash ? '#fff' : '#b9c0c7'; ctx.fillRect(x + 5 + i * 20, y - 5, 14, 4);
+    ctx.fillStyle = flash ? '#f0f0f0' : mer; rr(x + 4 + i * 20, y - 6, 16, 15, 3); ctx.fill();
+    ctx.fillStyle = flash ? '#fff' : merTop; ctx.fillRect(x + 5 + i * 20, y - 5, 14, 4);
   }
-  ctx.strokeStyle = '#6f757c'; ctx.lineWidth = 2;
+  ctx.strokeStyle = line; ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.moveTo(x + 4, y + 30); ctx.lineTo(x + 60, y + 30);
   ctx.moveTo(x + 4, y + 46); ctx.lineTo(x + 60, y + 46);
@@ -2049,6 +2121,8 @@ function drawCrossbowTower(x, y, s) {
 }
 function drawItemIcon(item, x, y) {
   if (item === 'wall') drawWall(x, y, null);
+  else if (item === 'gold' || item === 'silver') { drawWall(x, y, null, item); drawShiny(x, y, item, null); }
+  else if (item === 'redcat') drawRedcat(x, y, null);
   else if (item === 'tower') { ctx.save(); ctx.translate(x + 32, y + 62); ctx.scale(0.55, 0.55); drawTower(-32, -62, null); ctx.restore(); }
   else if (item === 'gate') drawGate(x, y, null);
   else if (item === 'catwall') drawCatwall(x, y, null);
@@ -2148,7 +2222,19 @@ function drawCatwall(x, y, s) {
   drawWall(x, y + 8, s);
   drawCatwallArm(x, y, s);
 }
-function drawCatwallArm(x, y, s) {   // eingebautes Katapult oben auf der Mauer
+function drawShiny(x, y, look, s) {   // glänzende Gold-/Silberblöcke funkeln
+  const t = game ? game.t : 0;
+  ctx.fillStyle = 'rgba(255,255,255,0.35)';
+  ctx.beginPath(); ctx.moveTo(x + 8, y + 58); ctx.lineTo(x + 22, y + 10); ctx.lineTo(x + 30, y + 10); ctx.lineTo(x + 16, y + 58); ctx.fill();
+  const k = (t * 0.8 + (s ? s.c * 0.37 + s.r * 0.61 : 0)) % 2.5;
+  if (k < 0.6) star(x + 14 + k * 60, y + 18 + Math.sin(k * 5) * 10, 3 + Math.sin(k / 0.6 * Math.PI) * 4, '#fff');
+  if (look === 'gold') { ctx.fillStyle = '#fff3b0'; star(x + 50, y + 44, 4, '#fff8d0'); }
+}
+function drawRedcat(x, y, s) {   // roter Block mit Feuerball-Katapult
+  drawWall(x, y + 8, s, 'red');
+  drawCatwallArm(x, y, s, true);
+}
+function drawCatwallArm(x, y, s, fire = false) {   // eingebautes Katapult oben auf der Mauer
   const rest = -2.75, fired = -1.15;
   const p = s ? s.anim / 0.5 : 0;
   const ang = rest + (fired - rest) * (p > 0.8 ? (1 - p) * 5 : p / 0.8);
@@ -2159,7 +2245,12 @@ function drawCatwallArm(x, y, s) {   // eingebautes Katapult oben auf der Mauer
   ctx.rotate(ang);
   ctx.fillStyle = '#8a5a2b'; ctx.fillRect(-4, -3, 30, 6);
   ctx.fillStyle = '#5b3a1a'; ell(27, -3, 7, 4.5); ctx.fill();
-  if (!s || s.cd <= 0) { ctx.fillStyle = '#8d8d8d'; circle(27, -6.5, 5.5); ctx.fill(); }
+  if (fire) {
+    if (!s || s.cd <= 1.5) {   // glühender Feuerball liegt bereit
+      ctx.fillStyle = '#ff7a1a'; circle(27, -6.5, 6.5); ctx.fill();
+      ctx.fillStyle = '#ffd23f'; circle(27, -6.5, 3.5); ctx.fill();
+    }
+  } else if (!s || s.cd <= 0) { ctx.fillStyle = '#8d8d8d'; circle(27, -6.5, 5.5); ctx.fill(); }
   ctx.restore();
   ctx.fillStyle = '#ffd23f'; circle(x + 32, y - 10, 2.5); ctx.fill();
 }
@@ -2442,7 +2533,7 @@ function drawBell() {
   if (game.state === 'build') txt('Glocke: Los!', x + 32, y + 76, 14, '#fff');
 }
 function drawStructHp(s) {
-  if (s.type === 'keep' || s.type === 'moat' || s.type === 'trap' || s.hp >= s.max) return;
+  if (UNBREAKABLE.has(s.type) || s.type === 'keep' || s.type === 'moat' || s.type === 'trap' || s.hp >= s.max) return;
   const x = s.c * T + 8, y = s.r * T - (s.type === 'tower' ? 78 : s.flag ? 54 : 14), w = 48;
   ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(x - 1, y - 1, w + 2, 7);
   const f = Math.max(0, s.hp / s.max);
@@ -2458,6 +2549,8 @@ function drawStruct(s) {
     ctx.translate(x + 32, y + 64); ctx.scale(k, 2 - k); ctx.translate(-x - 32, -y - 64);
   }
   if (s.type === 'wall') drawWall(x, y, s);
+  else if (s.type === 'gold' || s.type === 'silver') { drawWall(x, y, s, s.type); drawShiny(x, y, s.type, s); }
+  else if (s.type === 'redcat') drawRedcat(x, y, s);
   else if (s.type === 'tower') drawTower(x, y, s);
   else if (s.type === 'gate') drawGate(x, y, s);
   else if (s.type === 'catwall') drawCatwall(x, y, s);
@@ -2498,7 +2591,13 @@ function drawShots() {
       const x = s.sx + (s.tx - s.sx) * p, gy = s.sy + (s.ty - s.sy) * p;
       const h = Math.sin(p * Math.PI) * s.peak + (s.h0 || 30) * (1 - p);
       ctx.fillStyle = 'rgba(0,0,0,0.2)'; ell(x, gy, 9, 3); ctx.fill();
-      if (s.big) {   // großer Stein mit Rissen
+      if (s.fire) {   // Feuerball
+        ctx.fillStyle = 'rgba(0,0,0,0.2)'; ell(x, gy, 10, 3); ctx.fill();
+        ctx.fillStyle = 'rgba(255,90,30,0.45)'; circle(x, gy - h, 14); ctx.fill();
+        ctx.fillStyle = '#ff7a1a'; circle(x, gy - h, 10); ctx.fill();
+        ctx.fillStyle = '#ffd23f'; circle(x - 2, gy - h - 2, 5.5); ctx.fill();
+        ctx.fillStyle = '#fff6c0'; circle(x - 3, gy - h - 3, 2.2); ctx.fill();
+      } else if (s.big) {   // großer Stein mit Rissen
         ctx.fillStyle = 'rgba(0,0,0,0.2)'; ell(x, gy, 14, 4); ctx.fill();
         ctx.fillStyle = '#7d828a'; circle(x, gy - h, 14); ctx.fill();
         ctx.fillStyle = '#a3a8ae'; circle(x - 4, gy - h - 5, 5); ctx.fill();
@@ -2558,7 +2657,7 @@ function drawWorld() {
   ctx.drawImage(bgCanvas, 0, 0);
   if (game.state === 'build') {
     ctx.fillStyle = `rgba(255,255,255,${0.06 + 0.04 * Math.sin(game.t * 3)})`;
-    ctx.fillRect(CASTLE_C0 * T, 0, (CASTLE_C1 - CASTLE_C0) * T, WORLD_H);
+    ctx.fillRect(CASTLE_C0 * T, CASTLE_R0 * T, (CASTLE_C1 - CASTLE_C0) * T, (CASTLE_R1 - CASTLE_R0) * T);
   }
   // Bauvorschau
   if (game.state === 'build' || game.state === 'wave') {
@@ -2653,11 +2752,11 @@ function drawHUD() {
 
   // Vorrat
   ITEMS.forEach((item, i) => {
-    const x = 580 + i * 31;
-    ctx.fillStyle = 'rgba(0,0,0,0.25)'; rr(x, 6, 29, 68, 7); ctx.fill();
-    ctx.save(); ctx.beginPath(); ctx.rect(x, 6, 29, 50); ctx.clip();
-    ctx.translate(x + 1.5, 20); ctx.scale(0.4, 0.4); drawItemIcon(item, 0, 4); ctx.restore();
-    txt(`${game.inv[item]}`, x + 14.5, 63, 15, game.inv[item] > 0 ? '#fff' : '#ff9a9a');
+    const x = 578 + i * 26;
+    ctx.fillStyle = 'rgba(0,0,0,0.25)'; rr(x, 6, 24, 68, 6); ctx.fill();
+    ctx.save(); ctx.beginPath(); ctx.rect(x, 6, 24, 50); ctx.clip();
+    ctx.translate(x + 1, 24); ctx.scale(0.34, 0.34); drawItemIcon(item, 0, 4); ctx.restore();
+    txt(`${game.inv[item]}`, x + 12, 63, 13, game.inv[item] > 0 ? '#fff' : '#ff9a9a');
   });
 
   // Welle
@@ -2737,7 +2836,7 @@ function drawMarket() {
     rr(x, y, CARD.w, CARD.h, 16); ctx.fill();
     ctx.strokeStyle = '#8a5a2b'; ctx.lineWidth = 4; ctx.stroke();
     ctx.save(); ctx.translate(x + CARD.w / 2, y + 56); ctx.scale(0.62, 0.62); drawShopIcon(item.id, 0, 0); ctx.restore();
-    txt(item.name, x + CARD.w / 2, y + 100, 16, '#2b1d12', 'center', null);
+    txt(item.name, x + CARD.w / 2, y + 100, 15, '#2b1d12', 'center', null);
     if (item.id === 'go') {
       game.players.forEach((p, j) => {
         const px = x + CARD.w / 2 + (game.players.length > 1 ? (j ? 48 : -48) : 0);
@@ -2748,7 +2847,7 @@ function drawMarket() {
         const price = item.price(p);
         const two = game.players.length > 1;
         const label = price === null ? 'hast du' : `${price} Taler`;
-        txt(`${p.id ? 'Grün' : 'Blau'}: ${label}`, x + CARD.w / 2, y + (two ? (j ? 134 : 119) : 136), two ? 14 : 16, price !== null && price > game.coins ? '#c0392b' : p.color, 'center', '#fff');
+        txt(`${p.id ? 'Grün' : 'Blau'}: ${label}`, x + CARD.w / 2, y + (two ? (j ? 134 : 119) : 136), two ? 13 : 15, price !== null && price > game.coins ? '#c0392b' : p.color, 'center', '#fff');
       });
     } else {
       const price = item.price();
@@ -2794,6 +2893,13 @@ function drawShopIcon(id, cx, cy) {
     ctx.save(); ctx.scale(0.78, 0.78); drawTower(-32, -16, null); ctx.restore();
   } else if (id === 'gate') {
     ctx.save(); ctx.scale(1.4, 1.4); drawGate(-32, -36, null); ctx.restore();
+  } else if (id === 'gold' || id === 'silver') {
+    ctx.save(); ctx.scale(1.2, 1.2);
+    drawWall(-64, -30, null, id); drawShiny(-64, -30, id, null);
+    drawWall(0, -30, null, id); drawShiny(0, -30, id, null);
+    ctx.restore();
+  } else if (id === 'redcat') {
+    ctx.save(); ctx.scale(1.3, 1.3); drawRedcat(-32, -30, null); ctx.restore();
   } else if (id === 'catwall') {
     ctx.save(); ctx.scale(1.3, 1.3); drawCatwall(-32, -30, null); ctx.restore();
   } else if (id === 'flag') {
