@@ -28,6 +28,11 @@ jobs:
           cp index.html game.js Ritterburg.html Kitzelburg.html _site/
           cp kitzelburg/index.html kitzelburg/game.js _site/kitzelburg/
           touch _site/.nojekyll
+          # Versionsnummer für den Update-Check, und game.js bei jeder Version unter neuer Adresse laden
+          V=$(grep -oP "^const VERSION = '\K[0-9.]+" game.js)
+          echo "$V" > _site/version.txt
+          sed -i "s|src=\"game.js\"|src=\"game.js?v=$V-${GITHUB_SHA::7}\"|" _site/index.html
+          grep -q "game.js?v=" _site/index.html
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

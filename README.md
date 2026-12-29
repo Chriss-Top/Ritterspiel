@@ -23,7 +23,7 @@ Im Spiel für **einen Ritter** (Taste `1` im Startbild) gehen beide Tastensätze
 Mit `L` im Startbild schaltet ihr **unendlich Leben** an oder aus.
 `P` = Pause, `M` = Ton an/aus.
 
-**Aktuelle Version: 1.11** (steht oben rechts auf dem Titelbild).
+**Aktuelle Version: 1.12** (steht oben rechts auf dem Titelbild).
 
 ## So wird gespielt
 

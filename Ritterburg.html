@@ -26,7 +26,17 @@
    ========================================================================= */
 
 // ---------- Grundwerte ----------
-const VERSION = '1.11';           // Versionsnummer, bei jeder neuen Version erhöhen
+const VERSION = '1.12';           // Versionsnummer, bei jeder neuen Version erhöhen
+// Gibt es online schon eine neuere Version? Dann sofort die neue laden (umgeht den Browser-Speicher).
+(function checkUpdate() {
+  if (!/^https?:$/.test(location.protocol) || !window.fetch) return;
+  fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then((r) => (r.ok ? r.text() : '')).then((v) => {
+    v = v.trim();
+    if (!/^[\d.]+$/.test(v) || v === VERSION) return;
+    if (new URLSearchParams(location.search).get('v') === v) return;   // schon versucht, keine Endlosschleife
+    location.replace(location.pathname + '?v=' + v);
+  }).catch(() => {});
+})();
 const W = 1280, H = 720;          // Bildgröße
 const T = 64;                     // Größe eines Bausteins
 const TOP = 80;                   // Höhe der Anzeige oben
