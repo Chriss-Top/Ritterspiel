@@ -23,7 +23,7 @@ Im Spiel für **einen Ritter** (Taste `1` im Startbild) gehen beide Tastensätze
 Mit `L` im Startbild schaltet ihr **unendlich Leben** an oder aus.
 `P` = Pause, `M` = Ton an/aus.
 
-**Aktuelle Version: 1.12** (steht oben rechts auf dem Titelbild).
+**Aktuelle Version: 1.13** (steht oben rechts auf dem Titelbild).
 
 ## So wird gespielt
 
@@ -45,7 +45,8 @@ Es kommen auch ein paar mehr Angreifer, dafür habt ihr zum Start mehr Bausteine
    Schwerter: Holz → Eisen → Gold → **Laserschwert** (das Allerstärkste!).
    Findet ihr genau das Schwert, das ihr schon habt, wird eures **ein Stück länger** und reicht weiter,
    bis zum **Riesenschwert** mit 5 Längen.
-   Der Schwarze Ritter hat übrigens nur ein Holzschwert.
+   Der Schwarze Ritter hat übrigens ein Schwert aus **Himbeeren**. Haut er damit gegen eure Burg, bleibt die Burg heil,
+   aber sein Schwert zermatscht. Danach kann er nur noch mit den Fäusten boxen. Das gilt für jeden Schwarzen Ritter.
 4. **Neue Bauteile:**
    - **Turm** (im Burghof): doppelt so stark wie eine Mauer. Oben steht ein Turmwächter mit einer **Kanone**:
      BUMM, er schießt ganz von allein Kanonenkugeln auf Angreifer, über die ganze Wiese.
@@ -53,6 +54,8 @@ Es kommen auch ein paar mehr Angreifer, dafür habt ihr zum Start mehr Bausteine
      und drückt im Kampf die Schwert-Taste: Ihr schießt selbst einen Stein auf den nächsten Angreifer. Nachladen geht schnell!
    - **Goldblock und Silberblock** (im Burghof): glänzende Mauerblöcke, die **nie kaputtgehen**. Die Angreifer
      hauen drauf, aber es macht nur *pling*. Auch Fahnen und Netze passen darauf.
+     Schießt ein Armbrust-Ritter auf einen **Goldblock**, prallt der Pfeil zurück und wird auf dem Rückweg
+     riesengroß. Alle Angreifer, die er unterwegs trifft, purzeln weg.
    - **Feuerblock** (im Burghof): ein roter Mauerblock mit einem Katapult obendrauf. Er schießt ganz von allein
      **Feuerbälle** auf die Angreifer. Wo ein Feuerball landet, wird es heiß, und alle in der Nähe bekommen etwas ab.
    - **Gitter** (im Burghof): ein eisernes Fallgitter. Wenn ihr oder eure Helfer davorsteht, rasselt es hoch.
@@ -82,7 +85,7 @@ Es kommen auch ein paar mehr Angreifer, dafür habt ihr zum Start mehr Bausteine
      für Armbrüste, Schilde und Rüstungen gibt es Taler. Ein eingefangenes Pferd wartet vor dem Seilstern:
      Wer noch keins hat, läuft hin und reitet ab sofort, sonst kommt es für 4 Taler in den Stall.
      Auch **Geparden** kann er einsaugen, genau wie Pferde.
-     Dem Schwarzen Ritter klaut er Holzschwert und Rüstung, dann haut er nur noch ganz schwach.
+     Dem Schwarzen Ritter klaut er Himbeerschwert und Rüstung, dann haut er nur noch ganz schwach.
      Trefft ihr ihn ein **zweites Mal**, ist sogar sein Unterhemd weg: Dann flüchtet er schnell in einer Holztonne nach Hause!
 5. **Schwarzer-Ritter-Knopf:** Oben rechts im Bild ist ein Knopf (oder Taste **B**).
    Damit kommt jederzeit sofort ein Schwarzer Ritter angestapft, so oft ihr wollt. In der Bauzeit geht damit gleich der Kampf los.
