@@ -5,7 +5,7 @@
    ========================================================================= */
 
 // ---------- Grundwerte ----------
-const VERSION = '1.13';           // Versionsnummer, bei jeder neuen Version erhöhen
+const VERSION = '1.14';           // Versionsnummer, bei jeder neuen Version erhöhen
 // Gibt es online schon eine neuere Version? Dann sofort die neue laden (umgeht den Browser-Speicher).
 (function checkUpdate() {
   if (!/^https?:$/.test(location.protocol) || !window.fetch) return;
@@ -559,9 +559,17 @@ function breakBerrySword(e, s) {
   floater(hx, hy - 50, 'MATSCH!', '#ff6f91', false, 28);
   floater(e.x, e.y - 145, 'Mein Himbeerschwert! Dann boxe ich eben!', '#fff', false, 18);
 }
+// Ist ein Schwarzer Ritter da, muss er die Besiegten im Kinderwagen schieben
+function pramBoss() {
+  return game.enemies.find((b) => b.type === 'boss' && !b.flee && !(b.fall > 0) && !b.gone);
+}
 function defeat(e) {
   e.flee = true;
   e.hurt = 0;
+  if (e.type !== 'boss' && pramBoss()) {
+    e.toPram = true;
+    if (Math.random() < 0.25) floater(e.x, e.y - 95, ['Ab in den Kinderwagen!', 'Mama!', 'Schieb mich, Schwarzer Ritter!', 'Ich will in den Wagen!'][Math.floor(rand(0, 4))], '#ffe6f2', false, 16);
+  }
   SFX.flee();
   if (e.sword > 0 && (e.type === 'boss' || Math.random() < 0.7)) {
     game.swords.push({ x: e.x + rand(-12, 12), y: clamp(e.y + rand(-6, 6), 20, WORLD_H - 10), level: e.sword, t: 0 });
@@ -1225,6 +1233,28 @@ function updateEnemies(dt) {
     e.walk += dt;
     e.hurt = Math.max(0, e.hurt - dt);
     e.swing = Math.max(0, e.swing - dt);
+    if (e.flee && e.toPram) {
+      const b = pramBoss();
+      if (!b) e.toPram = false;   // der Schwarze Ritter ist weg: dann eben zu Fuß nach Hause
+      else {
+        const px = b.x + b.dir * 82, py = b.y - 4;   // dort steht der Kinderwagen
+        const dx = px - e.x, dy = py - e.y, d = Math.hypot(dx, dy) || 1;
+        if (d < 24) {
+          e.gone = true;
+          b.pram = (b.pram || 0) + 1;
+          b.pramBump = 0.3;
+          burst(px, py - 30, '#ffb3d9', 8, 120, 'star', 5);
+          tone(880, 0.1, 'sine', 0.06); tone(1175, 0.15, 'sine', 0.06, null, 0.08);
+          if (b.pram === 1) floater(px, py - 100, 'Schieb, Schwarzer Ritter, schieb!', '#ffd23f', false, 18);
+          if (b.pram === 2 || b.pram % 5 === 0) floater(b.x, b.y - 160, ['Uff, ist der schwer!', 'Na toll, jetzt bin ich Babysitter!', 'Wer hat euch denn besiegt?'][Math.floor(rand(0, 3))], '#fff', false, 16);
+        } else {
+          const sp = 260 * dt;
+          e.x += dx / d * Math.min(sp, d); e.y += dy / d * Math.min(sp, d);
+          e.dir = dx < 0 ? -1 : 1; e.moving = true;
+        }
+        continue;
+      }
+    }
     if (e.flee) { const fx = e.sx ?? e.side ?? 1, fy = e.sy || 0; e.x += 230 * dt * fx; e.y += 230 * dt * fy; if (fx) e.dir = fx; e.moving = true; continue; }
     if (e.fall > 0) {   // rutscht durch die Falle
       e.fall -= dt;
@@ -1278,7 +1308,7 @@ function updateEnemies(dt) {
       tx = tp.x; ty = tp.y;
       if (td < e.r + 24) {
         e.dir = tp.x < e.x ? -1 : 1;
-        if (e.atkCd <= 0) { if (tp.ally) hurtAlly(tp, e.dmg); else hurtPlayer(tp, e.dmg); e.atkCd = 1.2; e.swing = 0.3; }
+        if (e.atkCd <= 0 && !e.pram) { if (tp.ally) hurtAlly(tp, e.dmg); else hurtPlayer(tp, e.dmg); e.atkCd = 1.2; e.swing = 0.3; }
         continue;
       }
     }
@@ -1290,7 +1320,8 @@ function updateEnemies(dt) {
     e.dir = dx < 0 ? -1 : 1;
     const s = structureHit(nx, ny, e.r);
     if (s) {
-      if (e.atkCd <= 0 && e.berry) breakBerrySword(e, s);
+      if (e.pram) { /* beide Hände am Kinderwagen: er kann nicht hauen */ }
+      else if (e.atkCd <= 0 && e.berry) breakBerrySword(e, s);
       else if (e.atkCd <= 0) { damageStruct(s, e.dmg); e.atkCd = 1.2; e.swing = 0.3; tone(180, 0.06, 'square', 0.04); }
     } else {
       e.x = nx; e.y = ny; e.moving = true;
@@ -1320,7 +1351,7 @@ function updateEnemies(dt) {
       }
     }
   }
-  game.enemies = game.enemies.filter((e) => !e.gone && !(e.flee && !onFieldE(e, -80)));
+  game.enemies = game.enemies.filter((e) => !e.gone && !(e.flee && !e.toPram && !onFieldE(e, -80)));
 }
 
 function updateTowers(dt) {
@@ -2040,7 +2071,51 @@ function drawEnemy(e) {
   }
   if (!e.flee && inWater(e.x, e.y)) { e.swimDraw = true; drawWading(e.x, e.y, () => drawEnemyBody(e)); }
   else drawEnemyBody(e);
+  if (e.pram) drawPram(e);
   drawEnemyHp(e);
+}
+const PRAM_COLS = ['#e67e22', '#d64545', '#8e44ad', '#2e86de', '#27ae60'];
+function drawPram(e) {   // Kinderwagen mit den besiegten Rittern als Babys
+  if (e.pramBump > 0) e.pramBump -= 1 / 60;
+  const bump = Math.max(0, e.pramBump || 0) * 20;
+  const roll = (e.moving || e.flee) ? e.walk * 10 : 0;
+  ctx.save();
+  ctx.translate(e.x + e.dir * 82, e.y);
+  ctx.scale(e.dir < 0 ? -1.3 : 1.3, 1.3);
+  ctx.fillStyle = 'rgba(0,0,0,0.2)'; ell(0, 0, 34, 6); ctx.fill();
+  // Griff zum Schwarzen Ritter hin
+  ctx.strokeStyle = '#555'; ctx.lineWidth = 4; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(-22, -26); ctx.lineTo(-40, -52); ctx.lineTo(-48, -52); ctx.stroke();
+  // Räder
+  for (const wx of [-18, 18]) {
+    ctx.fillStyle = '#333'; circle(wx, -9, 9); ctx.fill();
+    ctx.fillStyle = '#ddd'; circle(wx, -9, 3); ctx.fill();
+    ctx.strokeStyle = '#ddd'; ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    for (let k = 0; k < 3; k++) { const a = roll + k * Math.PI / 3; ctx.moveTo(wx - Math.cos(a) * 8, -9 - Math.sin(a) * 8); ctx.lineTo(wx + Math.cos(a) * 8, -9 + Math.sin(a) * 8); }
+    ctx.stroke();
+  }
+  // Babys (Köpfe mit Helm und Schnuller)
+  const n = Math.min(e.pram, 4);
+  for (let i = 0; i < n; i++) {
+    const bx = -16 + (n === 1 ? 16 : i * 32 / (n - 1)), by = -44 - bump * (i % 2 ? 0.6 : 1) + Math.sin(game.t * 5 + i) * 1.5;
+    ctx.fillStyle = '#f6cfa6'; circle(bx, by, 8); ctx.fill();
+    ctx.fillStyle = '#9aa3ad'; ctx.beginPath(); ctx.arc(bx, by - 1, 8.5, Math.PI, 0); ctx.fill();
+    ctx.fillStyle = PRAM_COLS[i % PRAM_COLS.length]; ell(bx - 3, by - 10, 3, 5, -0.6); ctx.fill();
+    ctx.fillStyle = '#2b1d12'; circle(bx - 3, by + 1, 1.2); ctx.fill(); circle(bx + 3, by + 1, 1.2); ctx.fill();
+    ctx.fillStyle = '#ff8fb1'; circle(bx, by + 5, 2.6); ctx.fill();   // Schnuller
+    ctx.fillStyle = '#fff'; circle(bx, by + 5, 1); ctx.fill();
+  }
+  // Wanne
+  ctx.fillStyle = '#ff9ec7';
+  ctx.beginPath(); ctx.moveTo(-28, -40); ctx.lineTo(28, -40); ctx.quadraticCurveTo(30, -16, 14, -16); ctx.lineTo(-14, -16); ctx.quadraticCurveTo(-30, -16, -28, -40); ctx.fill();
+  ctx.fillStyle = '#ffd1e6'; ctx.fillRect(-28, -42, 56, 5);
+  // Verdeck
+  ctx.fillStyle = '#e8669c';
+  ctx.beginPath(); ctx.moveTo(-28, -40); ctx.quadraticCurveTo(-30, -66, -6, -66); ctx.lineTo(-10, -40); ctx.closePath(); ctx.fill();
+  for (let k = 0; k < 3; k++) { ctx.fillStyle = '#fff'; circle(-6 + k * 12, -28, 2.2); ctx.fill(); }
+  ctx.restore();
+  if (e.pram > 4) txt(`x${e.pram}`, e.x + e.dir * 82, e.y - 98, 18, '#fff');
 }
 function drawEnemyBody(e) {
   drawKnight(e.x, e.y, {
@@ -2048,7 +2123,7 @@ function drawEnemyBody(e) {
     swing: e.weapon === 'crossbow' ? 0 : (e.swing > 0 ? e.swing * 0.83 : 0), sword: e.sword || 1, shield: 1,
     emblem: '#2b1d12', helmet: e.type === 'boss' ? '#4a4a55' : '#9aa3ad', angry: !e.flee,
     horse: e.horse, cheetah: e.cheetah, horseColor: '#5a3a22', hurt: e.hurt, flee: e.flee, scale: e.scale, barrel: e.barrel,
-    weapon: e.disarmed ? 'none' : e.type === 'archer' ? 'crossbow' : e.boxing ? 'fists' : e.berry ? 'berry' : 'sword', undies: e.stripped,
+    weapon: e.disarmed || e.pram ? 'none' : e.type === 'archer' ? 'crossbow' : e.boxing ? 'fists' : e.berry ? 'berry' : 'sword', undies: e.stripped,
   });
 }
 function drawEnemyHp(e) {

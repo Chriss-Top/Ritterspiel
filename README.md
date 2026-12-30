@@ -23,7 +23,7 @@ Im Spiel für **einen Ritter** (Taste `1` im Startbild) gehen beide Tastensätze
 Mit `L` im Startbild schaltet ihr **unendlich Leben** an oder aus.
 `P` = Pause, `M` = Ton an/aus.
 
-**Aktuelle Version: 1.13** (steht oben rechts auf dem Titelbild).
+**Aktuelle Version: 1.14** (steht oben rechts auf dem Titelbild).
 
 ## So wird gespielt
 
@@ -47,6 +47,8 @@ Es kommen auch ein paar mehr Angreifer, dafür habt ihr zum Start mehr Bausteine
    bis zum **Riesenschwert** mit 5 Längen.
    Der Schwarze Ritter hat übrigens ein Schwert aus **Himbeeren**. Haut er damit gegen eure Burg, bleibt die Burg heil,
    aber sein Schwert zermatscht. Danach kann er nur noch mit den Fäusten boxen. Das gilt für jeden Schwarzen Ritter.
+   Ist ein Schwarzer Ritter auf dem Feld, laufen alle besiegten Angreifer zu ihm und klettern in seinen **Kinderwagen**.
+   Dann muss er sie schieben und hat keine Hand mehr frei zum Hauen. Wenn er flieht, schiebt er den ganzen Wagen mit nach Hause.
 4. **Neue Bauteile:**
    - **Turm** (im Burghof): doppelt so stark wie eine Mauer. Oben steht ein Turmwächter mit einer **Kanone**:
      BUMM, er schießt ganz von allein Kanonenkugeln auf Angreifer, über die ganze Wiese.
