@@ -23,7 +23,21 @@ Im Spiel für **einen Ritter** (Taste `1` im Startbild) gehen beide Tastensätze
 Mit `L` im Startbild schaltet ihr **unendlich Leben** an oder aus.
 `P` = Pause, `M` = Ton an/aus.
 
-**Aktuelle Version: 1.14** (steht oben rechts auf dem Titelbild).
+**Aktuelle Version: 1.15** (steht oben rechts auf dem Titelbild).
+
+## Auf dem Tablet spielen (ohne Tastatur)
+
+Öffnet den Link einfach im Browser des Tablets (z. B. Amazon Fire Tablet) und haltet es **quer**.
+Alles geht mit den Fingern:
+
+- **Titelbild:** „ein Ritter“ oder „zwei Ritter“, „unendlich Leben“ und „Burg in der Mitte“ antippen, dann **„Hier tippen: Los geht's!“**.
+  Das Spiel schaltet dann auf ganzen Bildschirm.
+- **Laufen:** Irgendwo auf der eigenen Bildhälfte den Finger hinlegen und in die Richtung wischen (ein Joystick erscheint).
+  Bei zwei Rittern gehört die linke Hälfte Blau, die rechte Grün. Beide können gleichzeitig spielen.
+- **Knöpfe unten in der Ecke:** **Schwert** (in der Bauzeit heißt er **Wechseln** und wechselt das Bauteil) und **Bauen**
+  (gedrückt halten zum Reparieren). Ein Bauteil könnt ihr auch oben in der Leiste antippen.
+- **Markt:** Karte antippen zum Kaufen. Bei zwei Rittern kauft die **linke Kartenhälfte für Blau**, die **rechte für Grün**.
+- **Schwarzer Ritter:** den roten Knopf oben rechts antippen.
 
 ## So wird gespielt
 

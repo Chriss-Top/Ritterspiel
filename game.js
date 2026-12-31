@@ -5,7 +5,7 @@
    ========================================================================= */
 
 // ---------- Grundwerte ----------
-const VERSION = '1.14';           // Versionsnummer, bei jeder neuen Version erhöhen
+const VERSION = '1.15';           // Versionsnummer, bei jeder neuen Version erhöhen
 // Gibt es online schon eine neuere Version? Dann sofort die neue laden (umgeht den Browser-Speicher).
 (function checkUpdate() {
   if (!/^https?:$/.test(location.protocol) || !window.fetch) return;
@@ -123,9 +123,140 @@ canvas.addEventListener('pointerdown', (ev) => {
   if (typeof game !== 'undefined' && game && x >= BOSS_BTN.x && x <= BOSS_BTN.x + BOSS_BTN.w && y >= BOSS_BTN.y && y <= BOSS_BTN.y + BOSS_BTN.h) game.bossClick = true;
 });
 window.addEventListener('load', () => { try { canvas.focus(); } catch (e) { /* egal */ } });
-window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; touches.clear(); });
 const isDown = (list) => list.some((k) => keys[k]);
 const wasPressed = (list) => list.some((k) => justPressed.has(k));
+
+// ---------- Touch-Steuerung (Tablet ohne Tastatur) ----------
+// Jeder Ritter bekommt einen Joystick (irgendwo auf seiner Bildhälfte wischen) und zwei Knöpfe.
+// Die Finger drücken "unsichtbare Tasten", so funktioniert alles genau wie mit der Tastatur.
+let touchMode = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
+let lastPad = 0, wantFullscreen = false;
+const TOUCH_KEYS = [
+  { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', action: 'Space', build: 'KeyE' },
+  { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', action: 'Enter', build: 'ShiftRight' },
+];
+const touches = new Map();   // Finger-ID -> was der Finger gerade macht
+function setVKey(code, on) {
+  if (on && !keys[code]) justPressed.add(code);
+  keys[code] = on;
+}
+function touchPads() {
+  if (!game || game.single) {
+    return [{ id: 0, zone: [0, 940], home: { x: 180, y: 590 },
+      btns: [{ k: 'action', x: 1196, y: 636, r: 60 }, { k: 'build', x: 1068, y: 660, r: 48 }] }];
+  }
+  return [
+    { id: 0, zone: [0, W / 2], home: { x: 330, y: 520 }, btns: [{ k: 'action', x: 66, y: 650, r: 56 }, { k: 'build', x: 186, y: 666, r: 46 }] },
+    { id: 1, zone: [W / 2, W], home: { x: 950, y: 520 }, btns: [{ k: 'action', x: 1214, y: 650, r: 56 }, { k: 'build', x: 1094, y: 666, r: 46 }] },
+  ];
+}
+const STICK_R = 60;
+function applyStick(t) {
+  let dx = t.x - t.ox, dy = t.y - t.oy, len = Math.hypot(dx, dy);
+  if (len > STICK_R) {   // Joystick wandert mit dem Finger mit
+    t.ox = t.x - dx / len * STICK_R; t.oy = t.y - dy / len * STICK_R;
+    dx = t.x - t.ox; dy = t.y - t.oy; len = STICK_R;
+  }
+  const k = TOUCH_KEYS[t.pad], on = len > 16, ax = Math.abs(dx), ay = Math.abs(dy);
+  setVKey(k.right, on && dx > 0 && ax > ay * 0.45);
+  setVKey(k.left, on && dx < 0 && ax > ay * 0.45);
+  setVKey(k.down, on && dy > 0 && ay > ax * 0.45);
+  setVKey(k.up, on && dy < 0 && ay > ax * 0.45);
+}
+function releaseTouch(id) {
+  const t = touches.get(id);
+  if (!t) return;
+  touches.delete(id);
+  const k = TOUCH_KEYS[t.pad];
+  if (t.kind === 'btn') setVKey(t.key, false);
+  else for (const d of ['up', 'down', 'left', 'right']) setVKey(k[d], false);
+}
+function toGame(ev) {
+  const r = canvas.getBoundingClientRect();
+  return { x: (ev.clientX - r.left) * W / r.width, y: (ev.clientY - r.top) * H / r.height };
+}
+function titleTap(q) {
+  if (q.y >= 548 && q.y < 590) { titlePlayers = q.x < W / 2 ? 1 : 2; SFX.tick(); }
+  else if (q.y >= 590 && q.y < 623) { titleInfinite = !titleInfinite; SFX.tick(); }
+  else if (q.y >= 623 && q.y < 660) { titleMid = !titleMid; SFX.tick(); }
+  else if (q.y >= 660) { justPressed.add('Space'); wantFullscreen = touchMode; }
+}
+function marketTap(q) {
+  if (game.stateT < 0.4) return;
+  for (let i = 0; i < SHOP.length; i++) {
+    const c = cardPos(i);
+    if (q.x < c.x || q.x > c.x + CARD.w || q.y < c.y || q.y > c.y + CARD.h) continue;
+    const item = SHOP[i];
+    let pl = game.players[0];
+    // zwei Ritter: linke Kartenhälfte = Blau, rechte = Grün
+    if (game.players.length > 1 && (item.per || item.id === 'go')) pl = game.players[q.x < c.x + CARD.w / 2 ? 0 : 1];
+    game.market.cur[pl.id] = i;
+    buy(pl, i);
+    return;
+  }
+}
+function hudTap(q) {   // Bauteil oben in der Leiste antippen = auswählen
+  const i = Math.floor((q.x - 578) / 26);
+  if (i < 0 || i >= ITEMS.length || q.y > 76) return;
+  const p = game.players[game.single ? 0 : lastPad];
+  if (!p) return;
+  p.sel = i;
+  SFX.tick();
+  floater(p.x, p.y - 118, ITEM_NAME[ITEMS[i]], '#fff', false, 16);
+}
+window.addEventListener('pointerdown', (ev) => {
+  if (ev.pointerType === 'touch') touchMode = true;
+  const q = toGame(ev);
+  if (mode === 'title') { titleTap(q); return; }
+  if (!game) return;
+  if (game.state === 'over' || game.state === 'win') { if (game.stateT > 1.2) justPressed.add('Enter'); return; }
+  if (game.paused) { game.paused = false; return; }
+  if (game.state === 'market') { marketTap(q); return; }
+  if (q.y < TOP) { hudTap(q); return; }
+  if (q.x >= BOSS_BTN.x && q.x <= BOSS_BTN.x + BOSS_BTN.w && q.y >= BOSS_BTN.y && q.y <= BOSS_BTN.y + BOSS_BTN.h) return;
+  if (!touchMode) return;
+  ev.preventDefault();
+  const pads = touchPads();
+  for (const pad of pads) {
+    for (const b of pad.btns) {
+      if (Math.hypot(q.x - b.x, q.y - b.y) < b.r + 16) {
+        const key = TOUCH_KEYS[pad.id][b.k];
+        touches.set(ev.pointerId, { kind: 'btn', pad: pad.id, key, b });
+        setVKey(key, true);
+        lastPad = pad.id;
+        return;
+      }
+    }
+  }
+  const pad = pads.find((pd) => q.x >= pd.zone[0] && q.x < pd.zone[1]);
+  if (!pad || [...touches.values()].some((t) => t.kind === 'stick' && t.pad === pad.id)) return;
+  touches.set(ev.pointerId, { kind: 'stick', pad: pad.id, ox: q.x, oy: q.y, x: q.x, y: q.y });
+  lastPad = pad.id;
+}, { passive: false });
+window.addEventListener('pointermove', (ev) => {
+  const t = touches.get(ev.pointerId);
+  if (!t || t.kind !== 'stick') return;
+  const q = toGame(ev);
+  t.x = q.x; t.y = q.y;
+  applyStick(t);
+  ev.preventDefault();
+}, { passive: false });
+const endTouch = (ev) => {
+  releaseTouch(ev.pointerId);
+  initAudio();
+  if (wantFullscreen) {   // ganzer Bildschirm, damit nichts stört (geht nur beim Loslassen des Fingers)
+    wantFullscreen = false;
+    const el = document.documentElement;
+    try {
+      const pr = el.requestFullscreen ? el.requestFullscreen() : el.webkitRequestFullscreen && el.webkitRequestFullscreen();
+      if (pr && pr.then) pr.then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => {})).catch(() => {});
+    } catch (e) { /* egal */ }
+  }
+};
+window.addEventListener('pointerup', endTouch);
+window.addEventListener('pointercancel', endTouch);
+window.addEventListener('contextmenu', (ev) => ev.preventDefault());
 
 // ---------- Töne ----------
 let actx = null, muted = false;
@@ -464,7 +595,7 @@ function drawBossButton() {
   drawKnight(b.x + 24, b.y - TOP + 78, { tunic: '#2c2c3a', plume: '#e0262f', dir: 1, walk: 0, sword: 1, shield: 1, emblem: '#2b1d12', helmet: '#4a4a55', angry: true, scale: 1 });
   ctx.restore();
   txt('Schwarzer Ritter!', b.x + 124, b.y - TOP + 14, 17, '#fff', 'center');
-  txt('Taste B oder klicken', b.x + 124, b.y - TOP + 30, 11, '#ffb3b3', 'center', null);
+  txt(touchMode ? 'Hier antippen' : 'Taste B oder klicken', b.x + 124, b.y - TOP + 30, 11, '#ffb3b3', 'center', null);
   ctx.restore();
 }
 function ringBell() {
@@ -1052,7 +1183,7 @@ function updatePlayer(p, dt) {
   // in der Katapultmauer?
   const cwIn = structAt(p.x, p.y);
   const inCw = !!cwIn && cwIn.type === 'catwall' && p.ko <= 0;
-  if (inCw && !p.inCw && game.state === 'wave') floater(p.x, p.y - 100, p.id ? 'Enter: Feuer!' : 'Leertaste: Feuer!', '#ffd23f', false, 18);
+  if (inCw && !p.inCw && game.state === 'wave') floater(p.x, p.y - 100, touchMode ? 'Schwert-Knopf: Feuer!' : p.id ? 'Enter: Feuer!' : 'Leertaste: Feuer!', '#ffd23f', false, 18);
   p.inCw = inCw;
 
   // eingefangene Pferde
@@ -2954,12 +3085,55 @@ function drawPlayerPanel(p, x) {
   if (p.ko > 0) txt('ruht sich aus...', x + 180, 61, 11, '#ffe14d', 'center');
 }
 
+function drawTouch() {
+  if (!touchMode || game.paused || (game.state !== 'build' && game.state !== 'wave')) return;
+  const two = !game.single;
+  for (const pad of touchPads()) {
+    const col = pad.id ? '#3cb04a' : '#3a7bd5';
+    const stick = [...touches.values()].find((t) => t.kind === 'stick' && t.pad === pad.id);
+    // Joystick
+    const ox = stick ? stick.ox : pad.home.x, oy = stick ? stick.oy : pad.home.y;
+    ctx.globalAlpha = stick ? 0.75 : 0.35;
+    ctx.fillStyle = 'rgba(255,255,255,0.35)'; circle(ox, oy, STICK_R); ctx.fill();
+    ctx.strokeStyle = col; ctx.lineWidth = 4; ctx.stroke();
+    ctx.fillStyle = '#fff';
+    for (let i = 0; i < 4; i++) {
+      const a = i * Math.PI / 2;
+      ctx.save(); ctx.translate(ox + Math.cos(a) * 44, oy + Math.sin(a) * 44); ctx.rotate(a);
+      ctx.beginPath(); ctx.moveTo(8, 0); ctx.lineTo(-4, -7); ctx.lineTo(-4, 7); ctx.fill(); ctx.restore();
+    }
+    const kx = stick ? stick.x : ox, ky = stick ? stick.y : oy;
+    ctx.fillStyle = col; circle(kx, ky, 26); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.5)'; circle(kx - 7, ky - 7, 8); ctx.fill();
+    if (!stick) { ctx.globalAlpha = 0.8; txt(two ? (pad.id ? 'Grün: hier wischen' : 'Blau: hier wischen') : 'Hier wischen = laufen', ox, oy - 78, 16, '#fff'); }
+    ctx.globalAlpha = 1;
+    // Knöpfe
+    for (const b of pad.btns) {
+      const down = [...touches.values()].some((t) => t.kind === 'btn' && t.b === b);
+      ctx.globalAlpha = down ? 0.95 : 0.6;
+      ctx.fillStyle = down ? col : 'rgba(43,29,18,0.45)'; circle(b.x, b.y, b.r); ctx.fill();
+      ctx.strokeStyle = col; ctx.lineWidth = 5; ctx.stroke();
+      ctx.save(); ctx.translate(b.x, b.y - 8);
+      if (b.k === 'action') {
+        if (game.state === 'build') { ctx.scale(0.55, 0.55); drawItemIcon(ITEMS[game.players[pad.id] ? game.players[pad.id].sel : 0], -32, -36); }
+        else { ctx.scale(1.4, 1.4); ctx.rotate(0.5); drawSword(3, 0, -14, 0, false); }
+      } else { ctx.scale(0.42, 0.42); drawWall(-32, -36, null); }
+      ctx.restore();
+      ctx.globalAlpha = 1;
+      txt(b.k === 'build' ? 'Bauen' : game.state === 'build' ? 'Wechseln' : 'Schwert', b.x, b.y + b.r * 0.55, b.r > 55 ? 17 : 15, '#fff');
+    }
+  }
+}
 function drawHints() {
   let s;
   if (game.state === 'build') s = 'Bauen: E / Shift rechts  •  Bauteil wechseln: Leertaste / Enter  •  Falle, Wackelschwert & Seilstern auch draußen  •  Fertig? Zur Glocke!';
   else if (game.state === 'wave') s = 'Schwert: Leertaste / Enter (am Katapult: schießen, an Zugbrücke & Seilstern: drücken)  •  Bauen & reparieren: E / Shift rechts';
   else return;
-  if (game.single) s = s.replace(/ \/ Shift rechts/g, '').replace(/ \/ Enter/g, '');
+  if (touchMode) return;
+  if (touchMode) s = game.state === 'build'
+    ? 'Bauen-Knopf: bauen  •  Wechseln-Knopf oder oben antippen: anderes Bauteil  •  Fertig? Zur Glocke laufen und Wechseln drücken!'
+    : 'Schwert-Knopf: hauen (am Katapult: schießen, an Zugbrücke & Seilstern: drücken)  •  Bauen-Knopf halten: reparieren';
+  else if (game.single) s = s.replace(/ \/ Shift rechts/g, '').replace(/ \/ Enter/g, '');
   ctx.fillStyle = 'rgba(43,29,18,0.7)';
   ctx.fillRect(0, H - 26, W, 26);
   txt(s, W / 2, H - 13, 14, '#fff3c4', 'center', null);
@@ -3022,7 +3196,18 @@ function drawMarket() {
     rr(x + inset, y + inset, CARD.w - inset * 2, CARD.h - inset * 2, 16 - inset / 2); ctx.stroke();
     txt(p.id ? 'Grün' : 'Blau', x + (p.id ? CARD.w - 34 : 34), y + (p.id ? 24 : 12), 16, '#fff', 'center', p.color);
   });
-  txt(game.single
+  if (touchMode) {   // zwei Ritter: Karten mit Blau/Grün-Preisen teilen sich in zwei Hälften
+    if (!game.single) SHOP.forEach((item, i) => {
+      if (!item.per && item.id !== 'go') return;
+      const c = cardPos(i);
+      ctx.strokeStyle = 'rgba(43,29,18,0.25)'; ctx.lineWidth = 2; ctx.setLineDash([5, 5]);
+      ctx.beginPath(); ctx.moveTo(c.x + CARD.w / 2, c.y + 8); ctx.lineTo(c.x + CARD.w / 2, c.y + CARD.h - 8); ctx.stroke();
+      ctx.setLineDash([]);
+    });
+  }
+  if (touchMode) txt(game.single ? 'Tippe auf eine Karte zum Kaufen  •  Fertig? „Weiter!" antippen'
+    : 'Karte antippen: linke Hälfte = Blau, rechte Hälfte = Grün  •  Fertig? Beide tippen auf „Weiter!"', W / 2, 700, 18, '#fff3c4', 'center', null);
+  else txt(game.single
     ? 'Auswählen: Pfeiltasten / WASD  •  Kaufen: Leertaste / Enter  •  Wenn ihr fertig seid: „Weiter!" wählen'
     : 'Blau: WASD + Leertaste   •   Grün: Pfeiltasten + Enter   •   Fertig? Beide „Weiter!" wählen', W / 2, 700, 18, '#fff3c4', 'center', null);
   drawFloaters(true);
@@ -3110,7 +3295,7 @@ function drawOverlay(title, sub, color) {
   ctx.fillRect(0, 0, W, H);
   txt(title, W / 2, 280, 64, color);
   txt(sub, W / 2, 360, 28, '#fff');
-  if (game.stateT > 1.2 && Math.floor(game.t * 2) % 2 === 0) txt('Drückt Leertaste oder Enter, um nochmal zu spielen', W / 2, 460, 24, '#fff3c4');
+  if (game.stateT > 1.2 && Math.floor(game.t * 2) % 2 === 0) txt(touchMode ? 'Tippen, um nochmal zu spielen' : 'Drückt Leertaste oder Enter, um nochmal zu spielen', W / 2, 460, 24, '#fff3c4');
 }
 
 // ---------- Titelbild ----------
@@ -3144,20 +3329,27 @@ function drawTitle(t) {
   if (titlePlayers === 2) drawKeyCard(W - 300, 270, 'Ritter Grün', '#3cb04a', ['Pfeiltasten', 'Enter', 'Shift rechts'], ['laufen', 'Schwert', 'bauen']);
 
   ctx.fillStyle = 'rgba(43,29,18,0.75)'; rr(W / 2 - 330, 548, 660, 166, 20); ctx.fill();
-  txt('1 = ein Ritter      2 = zwei Ritter', W / 2, 572, 22, '#fff3c4', 'center', null);
+  txt(touchMode ? 'ein Ritter            zwei Ritter' : '1 = ein Ritter      2 = zwei Ritter', W / 2, 572, 22, '#fff3c4', 'center', null);
   ctx.fillStyle = 'rgba(255,255,255,0.15)';
   const sx = titlePlayers === 1 ? W / 2 - 172 : W / 2 + 4;
   rr(sx, 556, 170, 32, 10); ctx.fill();
-  txt('L = unendlich Leben:', W / 2 + 40, 606, 22, '#fff3c4', 'right', null);
+  txt(touchMode ? 'unendlich Leben:' : 'L = unendlich Leben:', W / 2 + 40, 606, 22, '#fff3c4', 'right', null);
   ctx.fillStyle = titleInfinite ? '#3cb04a' : '#8a5a2b'; rr(W / 2 + 52, 592, 90, 28, 10); ctx.fill();
   txt(titleInfinite ? 'AN ∞' : 'AUS', W / 2 + 97, 606, 18, '#fff', 'center', null);
-  txt('4 = Burg in der Mitte (Angriff von 4 Seiten):', W / 2 + 160, 640, 20, '#fff3c4', 'right', null);
+  txt(touchMode ? 'Burg in der Mitte (Angriff von 4 Seiten):' : '4 = Burg in der Mitte (Angriff von 4 Seiten):', W / 2 + 160, 640, 20, '#fff3c4', 'right', null);
   ctx.fillStyle = titleMid ? '#d64545' : '#8a5a2b'; rr(W / 2 + 172, 626, 120, 28, 10); ctx.fill();
   txt(titleMid ? 'AN – schwer!' : 'AUS', W / 2 + 232, 640, 17, '#fff', 'center', null);
-  if (Math.floor(t * 2) % 2 === 0) txt('Leertaste oder Enter = Los geht\'s!', W / 2, 688, 28, '#ffd23f');
+  if (touchMode) {
+    const pulse = 1 + Math.sin(t * 5) * 0.03;
+    ctx.save(); ctx.translate(W / 2, 688); ctx.scale(pulse, pulse);
+    ctx.fillStyle = '#3cb04a'; rr(-190, -22, 380, 44, 14); ctx.fill();
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.stroke();
+    ctx.restore();
+    txt('Hier tippen: Los geht\'s!', W / 2, 688, 26, '#fff');
+  } else if (Math.floor(t * 2) % 2 === 0) txt('Leertaste oder Enter = Los geht\'s!', W / 2, 688, 28, '#ffd23f');
   txt(muted ? 'M = Ton an' : 'M = Ton aus', W - 20, H - 16, 14, '#fff', 'right');
   txt(`Version ${VERSION}`, W - 16, 18, 16, '#fff', 'right');
-  txt('Tipp: Erst einmal ins Bild klicken, dann gehen die Tasten.', 20, H - 16, 14, '#fff', 'left');
+  txt(touchMode ? 'Tipp: Einfach antippen, was ihr wollt!' : 'Tipp: Erst einmal ins Bild klicken, dann gehen die Tasten.', 20, H - 16, 14, '#fff', 'left');
 }
 function drawKeyCard(x, y, title, color, keysList, what) {
   ctx.fillStyle = 'rgba(255,248,225,0.92)'; rr(x, y, 260, 170, 16); ctx.fill();
@@ -3210,6 +3402,7 @@ function frame(now) {
     drawWorld();
     drawHUD();
     drawHints();
+    drawTouch();
     if (game.state === 'market') drawMarket();
     if (game.state === 'over') drawOverlay('Oh nein!', 'Die Raubritter haben die Burg erobert. Versucht es nochmal!', '#ff9a9a');
     if (game.state === 'win') { drawOverlay('Hurra! Gewonnen!', 'Ihr habt die Burg tapfer verteidigt!', '#ffd23f'); drawParticles(); }
@@ -3217,8 +3410,13 @@ function frame(now) {
     if (game.paused) {
       ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(0, 0, W, H);
       txt('Pause', W / 2, H / 2 - 20, 72, '#fff');
-      txt('Drücke P zum Weiterspielen', W / 2, H / 2 + 40, 26, '#fff3c4');
+      txt(touchMode ? 'Tippen zum Weiterspielen' : 'Drücke P zum Weiterspielen', W / 2, H / 2 + 40, 26, '#fff3c4');
     }
+  }
+  if (touchMode && window.innerHeight > window.innerWidth * 1.05) {   // Hochformat: bitte drehen
+    ctx.fillStyle = 'rgba(43,29,18,0.85)'; ctx.fillRect(0, 0, W, H);
+    txt('Bitte das Tablet quer halten!', W / 2, H / 2 - 20, 64, '#ffd23f');
+    txt('Dann passt die ganze Burg auf den Bildschirm.', W / 2, H / 2 + 50, 30, '#fff');
   }
   justPressed.clear();
   requestAnimationFrame(frame);
