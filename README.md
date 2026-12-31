@@ -23,7 +23,10 @@ Im Spiel für **einen Ritter** (Taste `1` im Startbild) gehen beide Tastensätze
 Mit `L` im Startbild schaltet ihr **unendlich Leben** an oder aus.
 `P` = Pause, `M` = Ton an/aus.
 
-**Aktuelle Version: 1.15** (steht oben rechts auf dem Titelbild).
+**Aktuelle Version: 1.16** (steht oben rechts auf dem Titelbild).
+
+**Vollbild:** Auf dem Titelbild oben links auf **„Vollbild“** tippen oder klicken, im Spiel auf den kleinen Knopf mit den
+vier Ecken links neben dem Schwarzer-Ritter-Knopf. Am Computer geht auch die Taste **F**. Nochmal drücken beendet das Vollbild.
 
 ## Auf dem Tablet spielen (ohne Tastatur)
 

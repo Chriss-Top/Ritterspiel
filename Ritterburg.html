@@ -28,7 +28,7 @@
    ========================================================================= */
 
 // ---------- Grundwerte ----------
-const VERSION = '1.15';           // Versionsnummer, bei jeder neuen Version erhöhen
+const VERSION = '1.16';           // Versionsnummer, bei jeder neuen Version erhöhen
 // Gibt es online schon eine neuere Version? Dann sofort die neue laden (umgeht den Browser-Speicher).
 (function checkUpdate() {
   if (!/^https?:$/.test(location.protocol) || !window.fetch) return;
@@ -231,6 +231,8 @@ function hudTap(q) {   // Bauteil oben in der Leiste antippen = auswählen
 window.addEventListener('pointerdown', (ev) => {
   if (ev.pointerType === 'touch') touchMode = true;
   const q = toGame(ev);
+  const fb = fsButton();
+  if (fb && q.x >= fb.x && q.x <= fb.x + fb.w && q.y >= fb.y && q.y <= fb.y + fb.h) return;   // das macht der Vollbild-Knopf
   if (mode === 'title') { titleTap(q); return; }
   if (!game) return;
   if (game.state === 'over' || game.state === 'win') { if (game.stateT > 1.2) justPressed.add('Enter'); return; }
@@ -280,6 +282,65 @@ const endTouch = (ev) => {
 window.addEventListener('pointerup', endTouch);
 window.addEventListener('pointercancel', endTouch);
 window.addEventListener('contextmenu', (ev) => ev.preventDefault());
+
+// ---------- Vollbild ----------
+// Knopf: auf dem Titelbild oben links, im Spiel links neben dem Schwarzer-Ritter-Knopf. Oder Taste F.
+const FS_BTN_TITLE = { x: 16, y: 12, w: 156, h: 42 };
+const FS_BTN_GAME = { x: 1012, y: 90, w: 42, h: 40 };
+const isFullscreen = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+let fsMsgT = 0;
+function toggleFullscreen() {
+  const el = document.documentElement;
+  try {
+    let pr;
+    if (isFullscreen()) pr = document.exitFullscreen ? document.exitFullscreen() : document.webkitExitFullscreen && document.webkitExitFullscreen();
+    else if (el.requestFullscreen || el.webkitRequestFullscreen) {
+      pr = el.requestFullscreen ? el.requestFullscreen() : el.webkitRequestFullscreen();
+      if (pr && pr.then) pr.then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => {}));
+    } else fsMsgT = 3;
+    if (pr && pr.catch) pr.catch(() => { fsMsgT = 3; });
+  } catch (e) { fsMsgT = 3; }
+  setTimeout(() => { try { canvas.focus(); } catch (e) { /* egal */ } }, 100);
+}
+function fsButton() {
+  if (mode === 'title') return FS_BTN_TITLE;
+  if (game && !game.paused && (game.state === 'build' || game.state === 'wave')) return FS_BTN_GAME;
+  return null;
+}
+canvas.addEventListener('click', (ev) => {   // "click" zählt als echte Berührung, nur dann erlaubt der Browser Vollbild
+  const b = fsButton();
+  if (!b) return;
+  const q = toGame(ev);
+  if (q.x >= b.x && q.x <= b.x + b.w && q.y >= b.y && q.y <= b.y + b.h) toggleFullscreen();
+});
+window.addEventListener('keydown', (e) => { if (e.code === 'KeyF' && !e.repeat) toggleFullscreen(); });
+function drawFsIcon(cx, cy, sz, on) {   // vier Ecken: nach außen = Vollbild an, nach innen = Vollbild aus
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+  const a = sz / 2, c = sz * 0.22;
+  for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+    const x = cx + sx * a, y = cy + sy * a;
+    ctx.beginPath();
+    if (!on) { ctx.moveTo(x, y - sy * c * 1.6); ctx.lineTo(x, y); ctx.lineTo(x - sx * c * 1.6, y); }
+    else { const ix = x - sx * c * 1.6, iy = y - sy * c * 1.6; ctx.moveTo(ix, y); ctx.lineTo(ix, iy); ctx.lineTo(x, iy); }
+    ctx.stroke();
+  }
+}
+function drawFsButton() {
+  const b = fsButton();
+  if (b) {
+    const on = isFullscreen();
+    ctx.fillStyle = 'rgba(43,29,18,0.6)'; rr(b.x, b.y, b.w, b.h, 10); ctx.fill();
+    ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 2; ctx.stroke();
+    if (b === FS_BTN_TITLE) {
+      drawFsIcon(b.x + 22, b.y + b.h / 2, 18, on);
+      txt(on ? 'Vollbild aus' : 'Vollbild', b.x + 44, b.y + b.h / 2, 18, '#fff', 'left', null);
+    } else drawFsIcon(b.x + b.w / 2, b.y + b.h / 2, 20, on);
+  }
+  if (fsMsgT > 0) {
+    fsMsgT -= 1 / 60;
+    txt('Vollbild geht in diesem Browser leider nicht.', W / 2, 140, 22, '#fff');
+  }
+}
 
 // ---------- Töne ----------
 let actx = null, muted = false;
@@ -3370,7 +3431,7 @@ function drawTitle(t) {
     ctx.restore();
     txt('Hier tippen: Los geht\'s!', W / 2, 688, 26, '#fff');
   } else if (Math.floor(t * 2) % 2 === 0) txt('Leertaste oder Enter = Los geht\'s!', W / 2, 688, 28, '#ffd23f');
-  txt(muted ? 'M = Ton an' : 'M = Ton aus', W - 20, H - 16, 14, '#fff', 'right');
+  txt((touchMode ? '' : 'F = Vollbild   •   ') + (muted ? 'M = Ton an' : 'M = Ton aus'), W - 20, H - 16, 14, '#fff', 'right');
   txt(`Version ${VERSION}`, W - 16, 18, 16, '#fff', 'right');
   txt(touchMode ? 'Tipp: Einfach antippen, was ihr wollt!' : 'Tipp: Erst einmal ins Bild klicken, dann gehen die Tasten.', 20, H - 16, 14, '#fff', 'left');
 }
@@ -3411,6 +3472,7 @@ function frame(now) {
       SFX.bell();
     }
     drawTitle(titleT);
+    drawFsButton();
   } else {
     if (justPressed.has('KeyP') || justPressed.has('Escape')) game.paused = !game.paused;
     if ((game.state === 'over' || game.state === 'win') && game.stateT > 1.2 &&
@@ -3426,6 +3488,7 @@ function frame(now) {
     drawHUD();
     drawHints();
     drawTouch();
+    drawFsButton();
     if (game.state === 'market') drawMarket();
     if (game.state === 'over') drawOverlay('Oh nein!', 'Die Raubritter haben die Burg erobert. Versucht es nochmal!', '#ff9a9a');
     if (game.state === 'win') { drawOverlay('Hurra! Gewonnen!', 'Ihr habt die Burg tapfer verteidigt!', '#ffd23f'); drawParticles(); }
