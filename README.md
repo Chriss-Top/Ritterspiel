@@ -23,7 +23,7 @@ Im Spiel für **einen Ritter** (Taste `1` im Startbild) gehen beide Tastensätze
 Mit `L` im Startbild schaltet ihr **unendlich Leben** an oder aus.
 `P` = Pause, `M` = Ton an/aus.
 
-**Aktuelle Version: 1.16** (steht oben rechts auf dem Titelbild).
+**Aktuelle Version: 1.17** (steht oben rechts auf dem Titelbild).
 
 **Vollbild:** Auf dem Titelbild oben links auf **„Vollbild“** tippen oder klicken, im Spiel auf den kleinen Knopf mit den
 vier Ecken links neben dem Schwarzer-Ritter-Knopf. Am Computer geht auch die Taste **F**. Nochmal drücken beendet das Vollbild.
@@ -110,8 +110,16 @@ Es kommen auch ein paar mehr Angreifer, dafür habt ihr zum Start mehr Bausteine
    Damit kommt jederzeit sofort ein Schwarzer Ritter angestapft, so oft ihr wollt. In der Bauzeit geht damit gleich der Kampf los.
 6. **Geparden:** Manche Angreifer reiten auf Geparden. Die sind noch schneller als Pferde!
    Im Markt könnt ihr euch selbst einen Geparden kaufen, oder ihr klaut einen mit dem Seilstern.
-7. **Geldsäcke** einsammeln, die im Burghof auftauchen oder die fliehende Ritter fallen lassen.
-8. **Markt** nach jeder Welle: bessere Schwerter und Schilder, ein Pferd oder einen Geparden,
+7. **Matsch:** Überall auf dem Spielfeld liegen braune Matschpfützen. Lauft darüber, um sie einzusammeln
+   (die Anzeige oben rechts unter dem Schwarzer-Ritter-Knopf zeigt, wie viel ihr habt). Alle sammeln zusammen:
+   Aus **5 Matsch** wird automatisch eine **Matschfalle**. Die könnt ihr jederzeit bauen, auch im Kampf, drinnen wie draußen.
+   - Plumpst ein Angreifer hinein, ist er voller Matsch, sieht nichts mehr und tappt ganz langsam herum.
+   - **Fangt ihn** (einfach hinlaufen), dann bekommt ihr ein **Matschschwert**.
+   - Wer mit dem Matschschwert ausholt, verschießt drei **Matschbälle**. Wer getroffen wird, ruft „Igitt!“ und rennt weg.
+     Der Schwarze Ritter braucht zwei Matschbälle.
+   - Haben **alle** Ritter ein Matschschwert, verschwinden die Matschfallen und der Matsch.
+8. **Geldsäcke** einsammeln, die im Burghof auftauchen oder die fliehende Ritter fallen lassen.
+9. **Markt** nach jeder Welle: bessere Schwerter und Schilder, ein Pferd oder einen Geparden,
    neue Bausteine, Türme, Gitter, Katapultmauern, Fahnen, Netze, Katapulte, Doppelkatapulte, Armbrüste, Wassergraben, Zugbrücken, Fallen, Wackelschwerter, Seilsterne oder Burg heilen.
 
 Wer alle 5 Wellen übersteht (am Ende kommt der Schwarze Ritter!), hat gewonnen.

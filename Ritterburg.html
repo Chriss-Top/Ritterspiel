@@ -28,7 +28,7 @@
    ========================================================================= */
 
 // ---------- Grundwerte ----------
-const VERSION = '1.16';           // Versionsnummer, bei jeder neuen Version erhöhen
+const VERSION = '1.17';           // Versionsnummer, bei jeder neuen Version erhöhen
 // Gibt es online schon eine neuere Version? Dann sofort die neue laden (umgeht den Browser-Speicher).
 (function checkUpdate() {
   if (!/^https?:$/.test(location.protocol) || !window.fetch) return;
@@ -78,17 +78,17 @@ function leadPos(t, k) {
 }
 const FONT = '"Trebuchet MS", "Comic Sans MS", "Segoe UI", sans-serif';
 
-const ITEMS = ['wall', 'gold', 'silver', 'redcat', 'tower', 'gate', 'catwall', 'flag', 'net', 'catapult', 'dblcat', 'sling', 'crossbow', 'moat', 'bridge', 'trap', 'wobble', 'ropestar'];
-const ITEM_NAME = { wall: 'Mauer', gold: 'Goldblock', silver: 'Silberblock', redcat: 'Feuerblock', tower: 'Turm', gate: 'Gitter', catwall: 'Katapultmauer', flag: 'Fahne', net: 'Netz', catapult: 'Katapult', dblcat: 'Doppelkatapult', sling: 'Steinschleuder', crossbow: 'Armbrust', moat: 'Wassergraben',
+const ITEMS = ['wall', 'gold', 'silver', 'redcat', 'mudtrap', 'tower', 'gate', 'catwall', 'flag', 'net', 'catapult', 'dblcat', 'sling', 'crossbow', 'moat', 'bridge', 'trap', 'wobble', 'ropestar'];
+const ITEM_NAME = { mudtrap: 'Matschfalle', wall: 'Mauer', gold: 'Goldblock', silver: 'Silberblock', redcat: 'Feuerblock', tower: 'Turm', gate: 'Gitter', catwall: 'Katapultmauer', flag: 'Fahne', net: 'Netz', catapult: 'Katapult', dblcat: 'Doppelkatapult', sling: 'Steinschleuder', crossbow: 'Armbrust', moat: 'Wassergraben',
   bridge: 'Zugbrücke', trap: 'Falle', wobble: 'Wackelschwert', ropestar: 'Seilstern' };
-const ITEM_HP = { wall: 10, gold: 99, silver: 99, redcat: 14, tower: 20, gate: 16, catwall: 12, flag: 0, net: 0, catapult: 6, dblcat: 8, sling: 8, crossbow: 6, moat: 1, bridge: 10, trap: 3, wobble: 8, ropestar: 8 };
+const ITEM_HP = { mudtrap: 1, wall: 10, gold: 99, silver: 99, redcat: 14, tower: 20, gate: 16, catwall: 12, flag: 0, net: 0, catapult: 6, dblcat: 8, sling: 8, crossbow: 6, moat: 1, bridge: 10, trap: 3, wobble: 8, ropestar: 8 };
 // Was darf wohin? Fallen nur draußen auf die Wiese, Wackelschwerter überall, der Rest in den Burghof.
-const FIELD_ITEMS = new Set(['trap', 'wobble', 'ropestar']);
+const FIELD_ITEMS = new Set(['mudtrap', 'trap', 'wobble', 'ropestar']);
 const FLAG_ON = new Set(['wall', 'gold', 'silver', 'redcat', 'tower', 'gate', 'catwall']);   // hier kann man Fahnen einhämmern
 const NET_ON = new Set(['wall', 'gold', 'silver', 'redcat', 'tower', 'catwall']);   // hier kann man ein Netz aufhängen
 const UNBREAKABLE = new Set(['gold', 'silver']);   // diese Blöcke gehen nie kaputt
 const FLAG_COLORS = ['#d64545', '#3a7bd5', '#ffd23f', '#3cb04a', '#9b59b6', '#ff8c2b'];
-const CASTLE_ITEMS = new Set(['wall', 'gold', 'silver', 'redcat', 'tower', 'gate', 'catwall', 'catapult', 'dblcat', 'sling', 'crossbow', 'moat', 'bridge', 'wobble', 'ropestar']);
+const CASTLE_ITEMS = new Set(['mudtrap', 'wall', 'gold', 'silver', 'redcat', 'tower', 'gate', 'catwall', 'catapult', 'dblcat', 'sling', 'crossbow', 'moat', 'bridge', 'wobble', 'ropestar']);
 const STAR_RANGE = 380;   // so weit fliegt der Seilstern
 const MAX_ALLIES = 8;
 const SLING_WAVE = 4;    // ab dem Level vom Schwarzen Ritter (Welle 5) gibt es die Steinschleuder
@@ -220,7 +220,7 @@ function marketTap(q) {
   }
 }
 function hudTap(q) {   // Bauteil oben in der Leiste antippen = auswählen
-  const i = Math.floor((q.x - 578) / 26);
+  const i = Math.floor((q.x - 578) / SLOT_STEP);
   if (i < 0 || i >= ITEMS.length || q.y > 76) return;
   const p = game.players[game.single ? 0 : lastPad];
   if (!p) return;
@@ -458,7 +458,7 @@ function makePlayer(id, n) {
     plume: id ? '#ffe14d' : '#ff5a5a',
     x: KEEP.c * T + 220, y: KEEP.r * T + (n === 1 ? 74 : (id ? 134 : 14)),
     dir: 1, hp: 10, max: 10,
-    sword: 1, swordLen: 1, shield: 1, horse: false, cheetah: false,
+    sword: 1, swordLen: 1, shield: 1, horse: false, cheetah: false, mudSword: false,
     swing: 0, swingCd: 0, buildCd: 0, ko: 0, hurt: 0,
     sel: 0, walk: 0, moving: false, msgCd: 0,
   };
@@ -476,7 +476,7 @@ function newGame(n, infinite = false, mid = false) {
     state: 'build', waveIdx: 0, coins: 0,
     flagN: 0, throwN: 0, slingGift: false,
     mid, sideFlip: 0,
-    inv: { wall: mid ? 32 : 20, gold: 2, silver: 2, redcat: 1, tower: 1, gate: 1, catwall: 1, flag: 3, net: 2, catapult: 1, dblcat: mid ? 1 : 0, sling: 0, crossbow: 1, moat: 6, bridge: 1, trap: 2, wobble: 1, ropestar: 1 },
+    inv: { wall: mid ? 32 : 20, gold: 2, silver: 2, redcat: 1, mudtrap: 0, tower: 1, gate: 1, catwall: 1, flag: 3, net: 2, catapult: 1, dblcat: mid ? 1 : 0, sling: 0, crossbow: 1, moat: 6, bridge: 1, trap: 2, wobble: 1, ropestar: 1 },
     allies: [],
     grid, keep, structs: [keep], players,
     enemies: [], shots: [], bags: [], swords: [], horses: [], parts: [], floaters: [],
@@ -485,9 +485,11 @@ function newGame(n, infinite = false, mid = false) {
     banner: null, bell: { swing: 0 },
     market: { cur: [0, 1], ready: [false, false] },
     paused: false, t: 0, stateT: 0,
+    muds: [], mud: 0, mudTimer: 0, mudDone: false,
   };
   // ein paar Geldsäcke zum Start
   for (let i = 0; i < 2; i++) spawnBag();
+  for (let i = 0; i < (mid ? 9 : 6); i++) spawnMud();   // Matsch liegt überall herum
   showBanner('Baut eure Burg!', 'Läutet dann die Glocke, um zu beginnen', 4);
 }
 
@@ -525,7 +527,7 @@ function removeStruct(s) {
 }
 // Wassergraben, Fallen und eine heruntergelassene Zugbrücke halten niemanden auf
 function isSolid(s) {
-  if (s.type === 'moat' || s.type === 'trap') return false;
+  if (s.type === 'moat' || s.type === 'trap' || s.type === 'mudtrap') return false;
   if (s.type === 'bridge') return s.prog > 0.5;
   return true;
 }
@@ -1172,6 +1174,7 @@ function update(dt) {
   updateAllies(dt);
   updateRopestars(dt);
   updateBags(dt);
+  updateMud(dt);
   updateEnemies(dt);
   updateShots(dt);
 
@@ -1417,6 +1420,7 @@ function swingSword(p) {
   p.swing = 0.25;
   p.swingCd = 0.33;
   if (p.sword === 4) SFX.laser(); else SFX.swing();
+  if (p.mudSword) throwMud(p);
   for (const e of game.enemies) {
     if (e.flee || e.fall > 0) continue;
     const dx = e.x - p.x, dy = e.y - p.y;
@@ -1425,6 +1429,123 @@ function swingSword(p) {
       damageEnemy(e, SWORD_DMG[p.sword], dx / d * 220, dy / d * 220);
     }
   }
+}
+
+// ---------- Matsch ----------
+const MUD_COST = 5;
+const SLOT_STEP = 468 / ITEMS.length;   // Breite der Fächer in der Vorratsleiste   // so viel Matsch braucht man für eine Matschfalle
+function freeSpot(x0, x1, y0, y1) {
+  for (let tries = 0; tries < 30; tries++) {
+    const x = rand(x0, x1), y = rand(y0, y1);
+    const s = structAt(x, y);
+    if ((s && s.type !== 'trap' && s.type !== 'mudtrap') || inWater(x, y) || inKeep(x, y)) continue;
+    if (Math.hypot(x - (BELL.c * T + 32), y - (BELL.r * T + 40)) < 60) continue;
+    return { x, y };
+  }
+  return null;
+}
+function spawnMud() {
+  const sp = freeSpot(40, WORLD_W - 40, 50, WORLD_H - 30);
+  if (sp) game.muds.push({ x: sp.x, y: sp.y, t: 0, size: rand(0.8, 1.2), seed: Math.random() * 10 });
+}
+function updateMud(dt) {
+  if (game.mudDone || (game.state !== 'build' && game.state !== 'wave')) return;
+  for (const m of game.muds) m.t += dt;
+  const want = MID ? 9 : 6;
+  game.mudTimer -= dt;
+  if (game.muds.length < want && game.mudTimer <= 0) { spawnMud(); game.mudTimer = 2.5; }
+  for (const p of game.players) {
+    if (p.ko > 0) continue;
+    for (const m of game.muds) {
+      if (m.taken || Math.hypot(m.x - p.x, m.y - p.y) > 30) continue;
+      m.taken = true;
+      game.mud++;
+      burst(m.x, m.y - 6, '#7a5230', 8, 110, 'dot', 5);
+      tone(180, 0.12, 'sine', 0.08, 90); noise(0.1, 0.3, 500);   // schmatz!
+      floater(m.x, m.y - 50, `Matsch! ${game.mud}/${MUD_COST}`, '#c8a07a', false, 16);
+      if (game.mud >= MUD_COST) {
+        game.mud -= MUD_COST;
+        game.inv.mudtrap++;
+        floater(p.x, p.y - 110, 'Eine Matschfalle ist fertig!', '#ffd23f', false, 20);
+        burst(p.x, p.y - 40, '#ffd23f', 10, 140, 'star', 5);
+        SFX.buy();
+      }
+    }
+  }
+  game.muds = game.muds.filter((m) => !m.taken);
+  // Haben alle ein Matschschwert? Dann braucht niemand mehr Matschfallen.
+  if (game.players.every((p) => p.mudSword)) {
+    game.mudDone = true;
+    for (const s of game.structs.filter((s) => s.type === 'mudtrap')) removeStruct(s);
+    game.inv.mudtrap = 0;
+    game.muds = [];
+    showBanner(game.players.length > 1 ? 'Beide haben ein Matschschwert!' : 'Du hast ein Matschschwert!', 'Die Matschfallen sind jetzt weg.', 3);
+  }
+}
+// Ein Gegner plumpst in die Matschfalle: voller Matsch, sieht nichts, tappt langsam herum
+function mudFall(e, s) {
+  removeStruct(s);
+  e.muddy = true;
+  e.wanderT = 0;
+  e.kx = 0; e.ky = 0;
+  burst(e.x, e.y - 20 * e.scale, '#7a5230', 18, 200, 'dot', 8);
+  burst(e.x, e.y - 20 * e.scale, '#a0744a', 10, 160, 'dot', 5);
+  tone(150, 0.3, 'sine', 0.1, 70); noise(0.25, 0.5, 600);
+  floater(e.x, e.y - 80 * e.scale, 'PLATSCH!', '#c8a07a', false, e.type === 'boss' ? 30 : 24);
+  floater(e.x, e.y - 80 * e.scale - 30, 'Hilfe, ich seh nix!', '#fff', false, 16);
+}
+function updateMuddy(e, dt) {   // blind im Matsch herumtappen
+  e.wanderT -= dt;
+  if (e.wanderT <= 0) { e.wanderA = rand(0, Math.PI * 2); e.wanderT = rand(0.8, 2); }
+  const sp = 24 * dt;
+  const nx = e.x + Math.cos(e.wanderA) * sp, ny = e.y + Math.sin(e.wanderA) * sp;
+  if (structureHit(nx, ny, e.r) || nx < 30 || nx > WORLD_W - 30 || ny < 30 || ny > WORLD_H - 15) e.wanderT = 0;
+  else { e.x = nx; e.y = ny; }
+  e.dir = Math.cos(e.wanderA) < 0 ? -1 : 1;
+  e.moving = true;
+  if (Math.random() < dt * 0.25) floater(e.x, e.y - 80 * e.scale, ['Ich seh nix!', 'Wo bin ich?', 'Igitt, Matsch!', 'Huhu?'][Math.floor(rand(0, 4))], '#fff', false, 15);
+  // Wer ihn fängt, bekommt ein Matschschwert
+  for (const p of game.players) {
+    if (p.ko > 0 || Math.hypot(p.x - e.x, p.y - e.y) > e.r + 26) continue;
+    e.muddy = false; e.mudded = true;
+    floater(e.x, e.y - 90 * e.scale, 'Gefangen!', '#ffd23f', false, 22);
+    if (!p.mudSword) {
+      p.mudSword = true;
+      floater(p.x, p.y - 120, 'Ein Matschschwert!', '#ffd23f', false, 22);
+      burst(p.x, p.y - 40, '#7a5230', 12, 160, 'dot', 6);
+      burst(p.x, p.y - 40, '#ffd23f', 10, 160, 'star', 5);
+      SFX.buy();
+    }
+    defeat(e);
+    return;
+  }
+}
+// Matschbälle aus dem Matschschwert
+function throwMud(p) {
+  let best = null, bd = 700;
+  for (const e of game.enemies) {
+    if (e.flee || e.fall > 0) continue;
+    const d = Math.hypot(e.x - p.x, e.y - p.y);
+    if (d < bd) { bd = d; best = e; }
+  }
+  const base = best ? Math.atan2(best.y - p.y, best.x - p.x) : (p.dir > 0 ? 0 : Math.PI);
+  for (const off of [-0.22, 0, 0.22]) {
+    const a = base + off;
+    game.shots.push({ kind: 'mudball', x: p.x + Math.cos(a) * 20, y: p.y + Math.sin(a) * 10, vx: Math.cos(a) * 420, vy: Math.sin(a) * 420, h: 30, life: 1.4 });
+  }
+  noise(0.15, 0.4, 700); tone(300, 0.15, 'sine', 0.06, 150);
+}
+function mudHit(e) {
+  burst(e.x, e.y - 30 * e.scale, '#7a5230', 12, 170, 'dot', 7);
+  tone(160, 0.15, 'sine', 0.08, 80);
+  if (e.type === 'boss' && !e.mudOnce) {   // der Schwarze Ritter braucht zwei Matschbälle
+    e.mudOnce = true;
+    floater(e.x, e.y - 130, 'Igitt! Aber ich bleib hier!', '#fff', false, 18);
+    return;
+  }
+  e.mudded = true; e.muddy = false;
+  floater(e.x, e.y - 80 * e.scale, ['Igitt!', 'Iiiih, Matsch!', 'Igitt, igitt!'][Math.floor(rand(0, 3))], '#fff', false, 20);
+  defeat(e);
 }
 
 function updateBags(dt) {
@@ -1448,6 +1569,7 @@ function updateEnemies(dt) {
     e.walk += dt;
     e.hurt = Math.max(0, e.hurt - dt);
     e.swing = Math.max(0, e.swing - dt);
+    if (e.muddy && !e.flee) { updateMuddy(e, dt); continue; }
     if (e.flee && e.toPram) {
       const b = pramBoss();
       if (!b) e.toPram = false;   // der Schwarze Ritter ist weg: dann eben zu Fuß nach Hause
@@ -1543,6 +1665,7 @@ function updateEnemies(dt) {
     }
     // Falle?
     const tr = structAt(e.x, e.y);
+    if (tr && tr.type === 'mudtrap' && onFieldE(e)) { mudFall(e, tr); continue; }
     if (tr && tr.type === 'trap' && tr.hp >= tr.max && onFieldE(e)) {
       tr.hp = 0;
       e.fall = 0.6;
@@ -1691,6 +1814,19 @@ function updateShots(dt) {
       if (s.life <= 0) { s.dead = true; continue; }
       for (const e of game.enemies) {
         if (!e.flee && !(e.fall > 0) && e.stoneId !== s.id && Math.hypot(e.x - s.x, e.y - s.y) < e.r + 6) { stoneHit(e, s.id); s.dead = true; break; }
+      }
+      continue;
+    }
+    if (s.kind === 'mudball') {
+      s.x += s.vx * dt; s.y += s.vy * dt; s.life -= dt;
+      if (s.life <= 0 || !onField(s.x, -40) || s.y < -20 || s.y > WORLD_H + 20) {
+        s.dead = true;
+        if (s.life <= 0) burst(s.x, s.y, '#7a5230', 5, 80, 'dot', 4);
+        continue;
+      }
+      for (const e of game.enemies) {
+        if (e.flee || e.fall > 0 || Math.hypot(e.x - s.x, e.y - s.y) > e.r + 10) continue;
+        mudHit(e); s.dead = true; break;
       }
       continue;
     }
@@ -2197,6 +2333,7 @@ function drawKnight(x, y, o) {
     if (o.weapon === 'crossbow') drawHeldCrossbow();
     else if (o.weapon === 'berry') drawBerrySword(o.swing || 0);
     else if (o.weapon === 'fists') drawFists(o.swing || 0);
+    else if (o.mudSword) drawMudSword(o.swing || 0);
     else if (o.weapon !== 'none') drawSword(o.sword || 1, o.swing || 0, 11, -24, true, o.swordLen || 1);
     if (!o.undies && !o.barrel) drawShield(-11, -23, o.shield || 1, o.emblem || '#fff');
   }
@@ -2246,7 +2383,7 @@ function drawPlayer(p) {
   drawKnight(p.x, p.y, {
     tunic: p.color, plume: p.plume, dir: p.dir, walk: ko ? game.t : p.walk, moving: ko ? false : p.moving,
     swing: p.swing, sword: p.sword, shield: p.shield, emblem: p.color,
-    horse: p.horse, cheetah: p.cheetah, horseColor: p.id ? '#e8e0d0' : '#8b5a2b', hurt: p.hurt, flee: ko, swordLen: p.swordLen,
+    horse: p.horse, cheetah: p.cheetah, horseColor: p.id ? '#e8e0d0' : '#8b5a2b', hurt: p.hurt, flee: ko, swordLen: p.swordLen, mudSword: p.mudSword,
   });
   if (wade) {
     ctx.restore();
@@ -2286,6 +2423,7 @@ function drawEnemy(e) {
   }
   if (!e.flee && inWater(e.x, e.y)) { e.swimDraw = true; drawWading(e.x, e.y, () => drawEnemyBody(e)); }
   else drawEnemyBody(e);
+  if (e.muddy || e.mudded) drawMudOn(e);
   if (e.pram) drawPram(e);
   drawEnemyHp(e);
 }
@@ -2510,6 +2648,7 @@ function drawItemIcon(item, x, y) {
   else if (item === 'moat') drawMoat(x, y, null);
   else if (item === 'bridge') drawBridge(x, y, null);
   else if (item === 'trap') drawTrap(x, y, null);
+  else if (item === 'mudtrap') drawMudTrap(x, y);
   else if (item === 'wobble') drawWobble(x, y, null);
   else drawRopestar(x, y, null);
 }
@@ -2718,6 +2857,82 @@ function drawBridge(x, y, s) {
   for (let k = 0; k < 4; k++) { ctx.moveTo(x + 5, y - 6); ctx.lineTo(x + 5 + Math.cos(a + k * Math.PI / 2) * 7, y - 6 + Math.sin(a + k * Math.PI / 2) * 7); }
   ctx.stroke();
   ctx.fillStyle = '#ffd23f'; circle(x + 5 + Math.cos(a) * 7, y - 6 + Math.sin(a) * 7, 2.5); ctx.fill();
+}
+function drawMudBlob(x, y, r, seed) {   // unregelmäßiger Matschfleck
+  ctx.beginPath();
+  for (let i = 0; i <= 10; i++) {
+    const a = i / 10 * Math.PI * 2, rr2 = r * (0.8 + 0.25 * Math.sin(a * 3 + seed));
+    const px = x + Math.cos(a) * rr2, py = y + Math.sin(a) * rr2 * 0.6;
+    if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py);
+  }
+  ctx.closePath(); ctx.fill();
+}
+function drawMudPuddle(m) {
+  const sc = Math.min(1, m.t * 4) * m.size;
+  ctx.fillStyle = '#5a3a1c'; drawMudBlob(m.x, m.y, 32 * sc, m.seed);
+  ctx.fillStyle = '#7a5230'; drawMudBlob(m.x - 2, m.y - 2, 25 * sc, m.seed + 2);
+  ctx.fillStyle = 'rgba(255,255,255,0.25)'; ell(m.x - 7 * sc, m.y - 4 * sc, 5 * sc, 2 * sc); ctx.fill();
+  const bub = (game.t * 0.7 + m.seed) % 2;
+  if (bub < 0.5) { ctx.strokeStyle = '#a0744a'; ctx.lineWidth = 1.5; circle(m.x + 6 * sc, m.y - 1, 2 + bub * 6); ctx.stroke(); }
+}
+function drawMudTrap(x, y) {   // Matschfalle: ein großer, blubbernder Matschtopf im Boden
+  ctx.fillStyle = '#4a2f16'; drawMudBlob(x + 32, y + 36, 30, 1);
+  ctx.fillStyle = '#6b4423'; drawMudBlob(x + 31, y + 34, 24, 3);
+  ctx.fillStyle = '#8b5e34'; drawMudBlob(x + 28, y + 31, 12, 5);
+  const t = game ? game.t : 0;
+  for (let i = 0; i < 3; i++) {
+    const k = (t * 0.9 + i * 0.7) % 2;
+    if (k < 0.6) { ctx.strokeStyle = '#b08458'; ctx.lineWidth = 1.5; circle(x + 18 + i * 12, y + 32 + (i % 2) * 6, 1.5 + k * 6); ctx.stroke(); }
+  }
+  ctx.fillStyle = 'rgba(255,255,255,0.3)'; ell(x + 22, y + 28, 5, 2); ctx.fill();
+}
+function drawMudOn(e) {   // Matsch auf dem Ritter: Helm, Gesicht (da sieht er nichts mehr) und Bauch
+  const s = e.scale, x = e.x, y = e.y, d = e.dir || 1;
+  ctx.fillStyle = '#6b4423';
+  drawMudBlob(x + 2 * s * d, y - 40 * s, 16 * s, 1);
+  drawMudBlob(x - 2 * s, y - 52 * s, 12 * s, 2);
+  drawMudBlob(x + 4 * s * d, y - 20 * s, 11 * s, 3);
+  ctx.fillStyle = '#8b5e34';
+  drawMudBlob(x + 4 * s * d, y - 42 * s, 7 * s, 4);
+  drawMudBlob(x - 6 * s, y - 14 * s, 6 * s, 5);
+  // Tropfen
+  for (let i = 0; i < 3; i++) {
+    const k = (game.t * 1.3 + i * 0.5 + e.x * 0.01) % 1;
+    ctx.fillStyle = '#6b4423'; circle(x + (i - 1) * 8 * s, y - 30 * s + k * 26 * s, 2.5 * s); ctx.fill();
+  }
+  if (e.muddy) {   // Fragezeichen: er sieht nichts
+    txt('?', x + 18 * s, y - 70 * s + Math.sin(game.t * 4) * 3, 20, '#fff');
+  }
+}
+function drawMudSword(swing, hx = 11, hy = -24) {   // Holzschwert voller Matsch, es tropft
+  let a = -1.15;
+  if (swing > 0) a = -2.3 + (1 - swing / 0.25) * 3.2;
+  if (swing > 0) {
+    ctx.strokeStyle = 'rgba(122,82,48,0.6)'; ctx.lineWidth = 6; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.arc(hx, hy, 36, -2.3, a); ctx.stroke();
+  }
+  ctx.save(); ctx.translate(hx, hy); ctx.rotate(a);
+  ctx.fillStyle = '#6b4423'; ctx.fillRect(-7, -2, 8, 4);
+  ctx.fillStyle = '#a07848'; ctx.beginPath(); ctx.moveTo(3, -3); ctx.lineTo(31, -3); ctx.lineTo(37, 0); ctx.lineTo(31, 3); ctx.lineTo(3, 3); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#5a3a1c';
+  for (const [bx, r] of [[12, 4.5], [21, 5.5], [30, 4.5]]) { circle(bx, 0, r); ctx.fill(); }
+  ctx.fillStyle = '#8b5e34'; circle(20, -2, 2.5); ctx.fill();
+  ctx.fillStyle = '#8a6d3b'; ctx.fillRect(0, -7, 3.5, 14);
+  ctx.fillStyle = '#f6cfa6'; circle(-2, 0, 3.6); ctx.fill();
+  ctx.restore();
+}
+function drawMudCounter() {   // Matsch-Anzeige unter dem Schwarzer-Ritter-Knopf
+  if (game.mudDone || (game.state !== 'build' && game.state !== 'wave')) return;
+  const x = 1062, y = 136, w = 208, h = 30;
+  ctx.fillStyle = 'rgba(43,29,18,0.6)'; rr(x, y, w, h, 10); ctx.fill();
+  ctx.strokeStyle = '#a0744a'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.fillStyle = '#5a3a1c'; drawMudBlob(x + 20, y + 17, 11, 1);
+  ctx.fillStyle = '#8b5e34'; drawMudBlob(x + 19, y + 16, 6, 3);
+  for (let i = 0; i < MUD_COST; i++) {
+    ctx.fillStyle = i < game.mud ? '#8b5e34' : 'rgba(255,255,255,0.2)';
+    circle(x + 44 + i * 18, y + h / 2, 6.5); ctx.fill();
+  }
+  txt(game.inv.mudtrap > 0 ? `Fallen: ${game.inv.mudtrap}` : 'Matsch', x + w - 10, y + h / 2, 14, '#f3dcc0', 'right', null);
 }
 function drawTrap(x, y, s) {
   const cx = x + 32, cy = y + 38;
@@ -2933,6 +3148,7 @@ function drawStruct(s) {
   else if (s.type === 'moat') drawMoat(x, y, s);
   else if (s.type === 'bridge') drawBridge(x, y, s);
   else if (s.type === 'trap') drawTrap(x, y, s);
+  else if (s.type === 'mudtrap') drawMudTrap(x, y);
   else if (s.type === 'wobble') drawWobble(x, y, s);
   else drawRopestar(x, y, s);
   if (s.net) drawNet(x, y, s);
@@ -2982,6 +3198,11 @@ function drawShots() {
         ctx.fillStyle = '#8d8d8d'; circle(x, gy - h, 9); ctx.fill();
         ctx.fillStyle = '#b3b3b3'; circle(x - 3, gy - h - 3, 3); ctx.fill();
       }
+    } else if (s.kind === 'mudball') {
+      ctx.fillStyle = 'rgba(0,0,0,0.18)'; ell(s.x, s.y, 7, 2.5); ctx.fill();
+      ctx.fillStyle = '#6b4423'; circle(s.x, s.y - s.h, 8); ctx.fill();
+      ctx.fillStyle = '#8b5e34'; circle(s.x - 2, s.y - s.h - 2, 4); ctx.fill();
+      ctx.fillStyle = '#5a3a1c'; circle(s.x - s.vx * 0.02, s.y - s.h - s.vy * 0.02, 4); ctx.fill();
     } else if (s.kind === 'shard') {
       ctx.fillStyle = 'rgba(0,0,0,0.18)'; ell(s.x, s.y, 3, 1.2); ctx.fill();
       ctx.fillStyle = '#8d9299'; circle(s.x, s.y - s.h, 3.4); ctx.fill();
@@ -3076,12 +3297,16 @@ function drawWorld() {
   }
   // flache Bodenteile (Wasser, Fallen) liegen unter allem
   for (const s of game.structs) {
-    if (s.type === 'moat' || s.type === 'trap') drawStruct(s);
+    if (s.type === 'moat' || s.type === 'trap' || s.type === 'mudtrap') drawStruct(s);
+  }
+  for (const m of game.muds) drawMudPuddle(m);
+  for (const s of game.structs) {
+    if (s.type === 'moat' || s.type === 'trap' || s.type === 'mudtrap') continue;
     else if (s.type === 'bridge') drawMoat(s.c * T, s.r * T, s);
   }
   const list = [];
   for (const s of game.structs) {
-    if (s.type === 'moat' || s.type === 'trap') continue;
+    if (s.type === 'moat' || s.type === 'trap' || s.type === 'mudtrap') continue;
     list.push({ y: s.type === 'keep' ? (s.r + 2) * T - 12 : s.type === 'bridge' && s.prog < 0.5 ? s.r * T : s.r * T + 10, f: () => drawStruct(s) });
   }
   for (const a of game.allies) list.push({ y: a.y, f: () => drawAlly(a) });
@@ -3128,11 +3353,11 @@ function drawHUD() {
 
   // Vorrat
   ITEMS.forEach((item, i) => {
-    const x = 578 + i * 26;
-    ctx.fillStyle = 'rgba(0,0,0,0.25)'; rr(x, 6, 24, 68, 6); ctx.fill();
-    ctx.save(); ctx.beginPath(); ctx.rect(x, 6, 24, 50); ctx.clip();
-    ctx.translate(x + 1, 24); ctx.scale(0.34, 0.34); drawItemIcon(item, 0, 4); ctx.restore();
-    txt(`${game.inv[item]}`, x + 12, 63, 13, game.inv[item] > 0 ? '#fff' : '#ff9a9a');
+    const x = 578 + i * SLOT_STEP, sw = SLOT_STEP - 2;
+    ctx.fillStyle = 'rgba(0,0,0,0.25)'; rr(x, 6, sw, 68, 6); ctx.fill();
+    ctx.save(); ctx.beginPath(); ctx.rect(x, 6, sw, 50); ctx.clip();
+    ctx.translate(x + 0.5, 25); ctx.scale(0.33, 0.33); drawItemIcon(item, 0, 4); ctx.restore();
+    txt(`${game.inv[item]}`, x + sw / 2, 63, 13, game.inv[item] > 0 ? '#fff' : '#ff9a9a');
   });
 
   // Welle
@@ -3162,7 +3387,8 @@ function drawPlayerPanel(p, x) {
   if (game.infinite) { ctx.fillStyle = '#6ad15a'; rr(x + 68, 34, 142, 8, 4); ctx.fill(); txt('∞', x + 139, 37, 22, '#fff'); }
   else if (f > 0) { rr(x + 68, 34, Math.max(6, 142 * f), 8, 4); ctx.fill(); }
   ctx.save(); ctx.translate(x + 76, 64); ctx.rotate(-0.8); ctx.scale(0.8, 0.8);
-  drawSword(p.sword, 0, -10, 0); ctx.restore();
+  if (p.mudSword) drawMudSword(0, 0, -10); else drawSword(p.sword, 0, -10, 0);
+  ctx.restore();
   drawShield(x + 104, 60, p.shield, p.color);
   if (p.horse) { ctx.save(); ctx.translate(x + 134, 72); ctx.scale(0.42, 0.42); if (p.cheetah) drawCheetah(0, false, p.color); else drawHorse(0, false, p.id ? '#e8e0d0' : '#8b5a2b', p.color); ctx.restore(); }
   if (p.swordLen > 1) txt(`x${p.swordLen}`, x + 92, 46, 13, '#ffd23f', 'center');
@@ -3487,6 +3713,7 @@ function frame(now) {
     drawWorld();
     drawHUD();
     drawHints();
+    drawMudCounter();
     drawTouch();
     drawFsButton();
     if (game.state === 'market') drawMarket();
